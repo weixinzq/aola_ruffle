@@ -96,7 +96,7 @@ class Fixture:
             self.bitmap_upscale = args["mode"]
             return {"bitmapUpscale": self.bitmap_upscale}
         if command == "render.rcas.set":
-            assert args["preset"] in ("off", "low", "medium")
+            assert args["preset"] in ("off", "low", "medium", "anime4k", "anime4k-strong")
             self.rcas_sharpness = args["preset"]
             return {"rcasSharpness": self.rcas_sharpness}
         if command == "window.scale.set":
@@ -789,7 +789,7 @@ def render_enhancement(page, fixture):
     bitmap.select_option("off")
     expect(bitmap).to_be_enabled()
     assert fixture.bitmap_upscale == "off"
-    for preset in ("low", "medium"):
+    for preset in ("low", "anime4k", "anime4k-strong", "medium"):
         rcas.select_option(preset)
         expect(rcas).to_be_enabled()
         assert fixture.rcas_sharpness == preset

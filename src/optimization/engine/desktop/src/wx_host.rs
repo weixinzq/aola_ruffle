@@ -115,6 +115,8 @@ pub enum RcasPreset {
     Off,
     Low,
     Medium,
+    Anime4k,
+    Anime4kStrong,
 }
 
 impl RcasPreset {
@@ -123,16 +125,28 @@ impl RcasPreset {
             "off" => Some(Self::Off),
             "low" => Some(Self::Low),
             "medium" => Some(Self::Medium),
+            "anime4k" => Some(Self::Anime4k),
+            "anime4k-strong" => Some(Self::Anime4kStrong),
             _ => None,
         }
     }
 
     fn as_str(self) -> &'static str {
-        match self { Self::Off => "off", Self::Low => "low", Self::Medium => "medium" }
+        match self {
+            Self::Off => "off", Self::Low => "low", Self::Medium => "medium",
+            Self::Anime4k => "anime4k", Self::Anime4kStrong => "anime4k-strong",
+        }
     }
 
-    pub fn sharpness(self) -> f32 {
-        match self { Self::Off => 0.0, Self::Low => 0.25, Self::Medium => 0.50 }
+    // RCAS and contour strength share the existing blit uniform.
+    pub fn strengths(self) -> [f32; 2] {
+        match self {
+            Self::Off => [0.0, 0.0],
+            Self::Low => [0.25, 0.0],
+            Self::Medium => [0.50, 0.0],
+            Self::Anime4k => [0.35, 0.65],
+            Self::Anime4kStrong => [0.55, 1.0],
+        }
     }
 }
 
@@ -157,7 +171,7 @@ fn save_rcas_preset(current: &mut RcasPreset, path: &Path, payload: &Value) -> R
     let value = payload["preset"].as_str();
     let preset = RcasPreset::from_setting(value)
         .filter(|p| Some(p.as_str()) == value)
-        .ok_or("InvalidArguments: expected off, low or medium")?;
+        .ok_or("InvalidArguments: unknown presentation preset")?;
     crate::aoqi_storage::atomic_write(path, preset.as_str().as_bytes())?;
     *current = preset;
     Ok(())
@@ -894,7 +908,7 @@ impl ToolsHost {
                 }),
             "render.rcas.set" if crate::aola_host::enabled() =>
                 save_rcas_preset(&mut self.rcas_preset, &self.rcas_preset_path, req.payload).map(|()| {
-                    gui.set_rcas_sharpness(self.rcas_preset.sharpness());
+                    gui.set_blit_strengths(self.rcas_preset.strengths());
                     game.request_redraw();
                     json!({"rcasSharpness":self.rcas_preset.as_str()})
                 }),
@@ -995,11 +1009,13 @@ mod tests {
             fs::write(root.join(BITMAP_UPSCALE_FILE), raw).expect("write preset fixture");
             assert_eq!(saved_bitmap_upscale(&root), mode);
         }
-        for (raw, preset, strength) in [("off", RcasPreset::Off, 0.0), (" low ", RcasPreset::Low, 0.25),
-                                         ("medium", RcasPreset::Medium, 0.5)] {
+        for (raw, preset, strength) in [("off", RcasPreset::Off, [0.0, 0.0]),
+            (" low ", RcasPreset::Low, [0.25, 0.0]), ("medium", RcasPreset::Medium, [0.5, 0.0]),
+            ("anime4k", RcasPreset::Anime4k, [0.35, 0.65]),
+            ("anime4k-strong", RcasPreset::Anime4kStrong, [0.55, 1.0])] {
             fs::write(root.join(RCAS_SHARPNESS_FILE), raw).expect("write preset fixture");
             assert_eq!(saved_rcas_preset(&root), preset);
-            assert_eq!(preset.sharpness(), strength);
+            assert_eq!(preset.strengths(), strength);
         }
         fs::remove_dir_all(root).expect("remove test settings");
     }

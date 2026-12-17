@@ -692,7 +692,7 @@ impl ApplicationHandler<RuffleEvent> for App {
                 if preferences.cli.aola_host && !preferences.cli.aoqi_host
                     && let Some(root) = preferences.cli.aola_data_dir.as_deref()
                 {
-                    gui.set_rcas_sharpness(crate::wx_host::saved_rcas_preset(root).sharpness());
+                    gui.set_blit_strengths(crate::wx_host::saved_rcas_preset(root).strengths());
                 }
             }
 

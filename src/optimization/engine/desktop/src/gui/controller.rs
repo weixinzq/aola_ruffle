@@ -421,8 +421,8 @@ impl GuiController {
     }
 
     #[cfg(windows)]
-    pub fn set_rcas_sharpness(&self, sharpness: f32) {
-        self.movie_view_renderer.set_rcas_sharpness(&self.descriptors, sharpness);
+    pub fn set_blit_strengths(&self, strengths: [f32; 2]) {
+        self.movie_view_renderer.set_blit_strengths(&self.descriptors, strengths);
     }
 
     pub fn presentation_stats(&self) -> PresentationStats { self.presentation_stats }

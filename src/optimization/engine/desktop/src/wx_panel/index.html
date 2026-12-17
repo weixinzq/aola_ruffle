@@ -242,13 +242,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
       <option value="pixel">像素保护（小图整数）</option>
       <option value="easu">AMD FSR EASU（推荐）</option>
     </select></label>
-    <label class="field">呈现锐化 (RCAS)<select id="rcas-sharpness" disabled>
+    <label class="field">呈现增强<select id="rcas-sharpness" disabled>
       <option value="off">关闭</option>
-      <option value="low">轻度（推荐）</option>
-      <option value="medium">中度</option>
+      <option value="low">RCAS 轻度（推荐）</option>
+      <option value="medium">RCAS 中度</option>
+      <option value="anime4k">Anime4K 标准</option>
+      <option value="anime4k-strong">Anime4K 强力</option>
     </select></label>
     <p class="hint" id="render-enhance-status" role="status"></p>
-    <p class="hint">EASU 仅作用于放大中的 Flash 位图，Spine 模型使用 Mipmap 和 4× 各向异性采样。RCAS 在最终呈现时执行一次。</p>
+    <p class="hint">EASU 仅作用于放大中的 Flash 位图，Spine 模型使用 Mipmap 和 4× 各向异性采样。呈现增强只处理最终画面。Anime4K 细化轮廓并加深暗线，强力档效果更明显。</p>
   </article>
   <article class="card"><h2>游戏主题</h2>
     <label class="field">控制栏外观<select id="theme-choice"></select></label>

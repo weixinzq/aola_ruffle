@@ -253,8 +253,8 @@ impl MovieViewRenderer {
         }
     }
 
-    pub fn set_rcas_sharpness(&self, descriptors: &Descriptors, sharpness: f32) {
-        let params = [sharpness.clamp(0.0, 1.0), 0.0, 0.0, 0.0];
+    pub fn set_blit_strengths(&self, descriptors: &Descriptors, strengths: [f32; 2]) {
+        let params = [strengths[0].clamp(0.0, 1.0), strengths[1].clamp(0.0, 1.0), 0.0, 0.0];
         descriptors.queue.write_buffer(&self.params, 0, bytemuck::cast_slice(&params));
     }
 
@@ -520,7 +520,7 @@ fn final_blit_rcas_preserves_flats_and_sharpens_step_on_dx12() {
                 assert_eq!(p, original, "{format:?} initial off");
             }
         }
-        blit.set_rcas_sharpness(&descriptors, 0.50);
+        blit.set_blit_strengths(&descriptors, [0.5, 0.0]);
         let sharpened = draw();
         let pixel = |x, y| {
             let offset = (y * w + x) as usize * 4;
@@ -554,7 +554,21 @@ fn final_blit_rcas_preserves_flats_and_sharpens_step_on_dx12() {
             assert_eq!(p, &off[offset..offset + 4], "{format:?} coverage edge at {x},{y}");
             assert!(p[..3].iter().all(|&c| (straight(c, p[3]) - 0.5).abs() <= 0.006));
         }
-        blit.set_rcas_sharpness(&descriptors, 0.0);
+        let mut previous = off.clone();
+        for setting in [[0.35, 0.65], [0.55, 1.0]] {
+            blit.set_blit_strengths(&descriptors, setting);
+            let anime = draw();
+            let at = |x: u32, y: u32| ((y * w + x) * 4) as usize;
+            assert!(anime[at(7,2)] < previous[at(7,2)], "dark contour {format:?} {setting:?}");
+            assert!(anime[at(8,2)] > previous[at(8,2)], "bright edge {format:?} {setting:?}");
+            for (x,y) in [(3,2),(8,10),(7,10),(7,9),(9,11),(13,2)] {
+                let i=at(x,y);
+                assert_eq!(&anime[i..i+4], &off[i..i+4], "flat or coverage edge {x} {y}");
+            }
+            assert!(anime.chunks_exact(4).zip(off.chunks_exact(4)).all(|(a,b)|a[3]==b[3]));
+            previous=anime;
+        }
+        blit.set_blit_strengths(&descriptors, [0.0, 0.0]);
         assert_eq!(draw(), off, "{format:?} restored off");
     }
 }
