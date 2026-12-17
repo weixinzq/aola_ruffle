@@ -74,6 +74,7 @@ class Fixture:
                             "packets.clear", "battle.snapshot", "battle.crit", "battle.details", "panel_capture.toggle",
                             "panel_capture.clear", "panel_capture.list", "morph.rules.read",
                             "morph.rules.replace", "morph.restore", "morph.models.list", "morph.models.openDir", "morph.models.importPoster"]
+            capabilities += ["navigation.list", "navigation.open", "navigation.favorite"]
             capabilities += ["render.upscale.set", "render.rcas.set", "window.scale.set", "session.frameRate.set", "settings.read", "settings.patch", "background.read", "background.choose",
                              "background.clear", "battle.auto.read", "battle.auto.set"]
             capabilities += ["workshop.validate", "workshop.start", "workshop.status", "workshop.stop",
@@ -206,6 +207,19 @@ class Fixture:
         if command == "packets.export":
             item = next(row for row in self.packet_rows if row["seq"] == args["seq"])
             return {"seq": item["seq"], "text": "#send=" + json.dumps(item["data"]) + "|"}
+        if command == "navigation.list":
+            key = "海港" if args["kind"] == "map" else "试炼"
+            rows = [{"index": 0, "name": key, "key": "scene_key", "file": "", "region": "地图",
+                     "year": 2022, "estimated": True, "hidden": True, "favorite": getattr(self,"star",False)}]
+            if args["q"] not in ("", key) or args["from"] > 2022:
+                rows = []
+            return {"rows":rows,"total":1,"count":len(rows),"page":0,"pages":1,"revision":7}
+        if command == "navigation.favorite":
+            self.star = args["enabled"]
+            return {"favorite":self.star}
+        if command == "navigation.open":
+            assert args["revision"] == 7 and args["index"] == 0
+            return {"requested":True}
         if command == "battle.crit":
             if args["action"] == "reset":
                 self.critical = {"enabled": True}
@@ -817,6 +831,19 @@ def main():
         morph(page, fixture)
         packets(page, fixture)
         battle(page, fixture)
+        page.locator("[data-tab=navigation]").click()
+        expect(page.locator("#nav-list")).to_contain_text("海港")
+        page.locator("#nav-query").fill("海港")
+        page.get_by_role("button", name="收藏海港").click()
+        expect(page.get_by_role("button", name="取消收藏海港")).to_be_visible()
+        page.locator("#nav-list").get_by_text("传送").click()
+        expect(page.locator("#nav-status")).to_contain_text("海港")
+        page.locator("#nav-from").fill("2023")
+        expect(page.locator(".nav-item")).to_have_count(0)
+        page.locator("#nav-activity").click()
+        expect(page.locator("#nav-list")).to_contain_text("试炼")
+        page.locator("#nav-list").get_by_text("打开").click()
+        expect(page.locator("#nav-status")).to_contain_text("试炼")
         presentation(page, fixture)
         render_enhancement(page, fixture)
         scale = page.locator("#window-scale")

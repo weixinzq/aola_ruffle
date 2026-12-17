@@ -1,6 +1,7 @@
 package {
     import mmo.petfightnew.common.panel.PetSkillTips;
     import mmo.loader.layer.LayerManager;
+    import mmo.play.scene.SceneManager;
     import mmo.common.ProgressFullSprite;
     import flash.display.Sprite;
     import mmo.framework.comm.SocketClient;
@@ -21,6 +22,7 @@ package {
                 LayerManager.getFightingTips().numChildren + "/" +
                 LayerManager.getBaseTips().numChildren + "/" + numChildren;
         }
+        public function get currentMap():String {return SceneManager.getInstance().key;}
         public function get lastPanel():String {return Panel_Helper.last;}
         public function get workshopSocket():Object {return SocketClient.instance;}
     }
@@ -57,7 +59,9 @@ package mmo.interfaces {
 package mmo.play.activity.helper {
     public class Panel_Helper {
         public static var last:String;
-        public static function loadResAndShow(resource:String,cls:String):void { last=resource+" "+cls; }
+        public static function loadResAndShow(resource:String,cls:String,params:Object=null):void {
+            last=resource+" "+cls+(params ? " "+params.tab : "");
+        }
     }
 }
 package mmo.controlv2.controlbarskin {
@@ -103,4 +107,13 @@ package mmo.loader.layer {
 package mmo.petfightnew.common.panel {
     import flash.display.Sprite;
     public class PetSkillTips extends Sprite {}
+}
+
+package mmo.play.scene {
+    public class SceneManager {
+        private static var instance:SceneManager=new SceneManager();
+        public static function getInstance():SceneManager {return instance;}
+        public var key:String;
+        public function loadScene(id:String):void {key=id;}
+    }
 }

@@ -103,6 +103,7 @@ impl Theme {
 pub struct GameUi {
     root: PathBuf,
     theme: Theme,
+    navigation: super::navigation::Navigation,
 }
 
 impl GameUi {
@@ -110,7 +111,7 @@ impl GameUi {
         let saved = fs::read_to_string(root.join(THEME_FILE)).ok()
             .and_then(|value| value.trim().parse::<u8>().ok())
             .filter(|&id| id <= 10);
-        Self { root, theme: Theme { saved, ..Default::default() } }
+        Self { navigation: super::navigation::Navigation::new(&root), root, theme: Theme { saved, ..Default::default() } }
     }
 
     fn save_theme(&mut self, id: u8, now: Instant) -> Result<(), String> {
@@ -160,6 +161,8 @@ impl GameUi {
         payload: &Value,
     ) -> Option<Result<Value, String>> {
         match name {
+            "navigation.list" | "navigation.open" | "navigation.favorite" =>
+                Some(self.navigation.command(player, name, payload)),
             "game.panels" => {
                 let panels: Vec<_> = PANELS.iter().map(|&(id, name, url, cls)| {
                     json!({"id":id,"name":name,"url":url,"cls":cls})

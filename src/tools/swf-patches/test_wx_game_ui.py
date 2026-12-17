@@ -48,6 +48,9 @@ cleanup /1/1/4 true CU/0/0/3
 settings requested activityres/activity240927/controlbarskinsetting/controlbarskinsetting_code mmo.activity240927.controlbarskinsetting.panel.CBSS_MainPl
 summoner requested activityres/activity250516/newzhaohuanshi/newzhaohuanshi_code mmo.activity250516.newzhaohuanshi.panel.NZHS_MainPl
 unknown blocked
+map requested harbor
+activity requested activity/demo mmo.Demo 2
+blocked blocked blocked harbor
 battle WaitingBattleEnd blocked
 after Applied 10
 native Applied 0

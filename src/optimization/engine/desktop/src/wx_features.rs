@@ -13,6 +13,7 @@ pub mod game_ui;
 pub mod lineups;
 mod battle_state;
 mod critical;
+mod navigation;
 mod packet_log;
 mod protocol;
 

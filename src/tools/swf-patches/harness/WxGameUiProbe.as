@@ -29,7 +29,10 @@ package {
             trace("settings",callbacks.onAolaOpenPanel("theme-settings"),Object(game.content).lastPanel);
             trace("summoner",callbacks.onAolaOpenPanel("summoner"),Object(game.content).lastPanel);
             trace("unknown",callbacks.onAolaOpenPanel("unknown"));
+            trace("map",callbacks.onAolaNavigate("harbor","","",""),Object(game.content).currentMap);
+            trace("activity",callbacks.onAolaNavigate("","activity/demo","mmo.Demo","tab_2"),Object(game.content).lastPanel);
             Object(game.content).fighting=true;
+            trace("blocked",callbacks.onAolaNavigate("away","","",""),callbacks.onAolaNavigate("","x","y",""),Object(game.content).currentMap);
             trace("battle",JSON.parse(callbacks.onAolaThemeApply(10,1)).status,callbacks.onAolaOpenPanel("summoner"));
             Object(game.content).fighting=false;
             trace("after",JSON.parse(callbacks.onAolaThemeApply(10,1)).status,callbacks.onAolaThemeRead());

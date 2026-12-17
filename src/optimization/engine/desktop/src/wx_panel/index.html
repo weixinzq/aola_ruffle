@@ -78,6 +78,12 @@ details>summary{color:var(--blue);font-size:13px;font-weight:600}
 .btn.danger:not(:disabled):hover{background:#952635}
 .btn[aria-pressed=true]:not(.danger){background:var(--wash);border-color:var(--blue);color:var(--blue)}
 .messages-pane{display:grid;gap:14px}
+#navigation .nav-query{display:grid;grid-template-columns:minmax(0,1fr) 86px 86px;gap:8px;margin:12px 0}
+#nav-list{display:grid;margin:8px 0}
+.nav-item{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 0;border-top:1px solid var(--line)}
+.nav-item strong,.nav-item small{display:block;overflow-wrap:anywhere}
+.nav-item small{color:var(--sub);margin-top:4px;line-height:1.4}
+.nav-item .star{padding:0;font-size:18px}
 #enemy-pets.enemy-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:stretch}
 .enemy-pet{display:flex;flex-direction:column;gap:5px;min-width:0;border:2px solid var(--line);border-radius:7px;padding:6px;background:#f9fbfe;font-size:11px;line-height:1.35}
 .enemy-pet.top-atk{border-color:#dc2626;background:#fff8f8}
@@ -137,7 +143,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
 <aside class="rail">
 <h1>功能面板</h1>
 <nav aria-label="功能导航">
-<button data-tab="overview" aria-current="page">概览</button><button data-tab="morph">形态</button><button data-tab="capture">资源</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button>
+<button data-tab="overview" aria-current="page">概览</button><button data-tab="morph">形态</button><button data-tab="navigation">导航</button><button data-tab="capture">资源</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button>
 </nav>
 <div class="rail-footer"><button id="hide" class="hide-window" type="button" title="隐藏窗口后，可在游戏中按 F8 打开" disabled>隐藏窗口<kbd aria-hidden="true">F8</kbd></button></div>
 </aside>
@@ -167,6 +173,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     <p id="capture-empty" class="hint">暂无面板记录</p>
   </article>
 </section>
+<section id="navigation" hidden>
+  <article class="card">
+    <div class="row between"><h2>导航</h2><div class="row">
+      <button class="btn small" id="nav-map" aria-pressed="true">地图</button>
+      <button class="btn small" id="nav-activity" aria-pressed="false">活动</button>
+    </div></div>
+    <div class="nav-query">
+      <label class="field">名称或 Key<input id="nav-query" type="search" placeholder="输入中文名或资源名" maxlength="100"></label>
+      <label class="field">起始年份<input id="nav-from" type="number" min="2010" max="2035" placeholder="不限"></label>
+      <label class="field">结束年份<input id="nav-to" type="number" min="2010" max="2035" placeholder="不限"></label>
+    </div>
+    <div class="row between"><div class="row">
+      <label><input type="checkbox" id="nav-stars"> 仅收藏</label>
+      <label><input type="checkbox" id="nav-history"> 仅隐藏或历史</label>
+    </div><button class="btn small" id="nav-reset">重置筛选</button></div>
+    <p class="hint">收藏置顶。约数取自资源名，年份未知的入口只在不限年份时显示。历史入口可能已停用。</p>
+    <p role="status" id="nav-status" class="hint"></p>
+    <div class="row between"><span id="nav-count"></span><div class="row">
+      <button id="nav-prev" class="btn small">上一页</button>
+      <span id="nav-page"></span>
+      <button id="nav-next" class="btn small">下一页</button>
+    </div></div>
+    <div id="nav-list"></div>
+  </article>
+</section>
 <section id="battle" hidden>
   <article class="card">
     <div class="row between"><div class="row" role="group" aria-label="查看阵容">
@@ -184,7 +215,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
         <button class="btn small" id="crit-reset">重置双方</button>
       </div>
       <p class="hint" id="crit-summary"></p>
-      <table><thead><tr><th>技能</th><th>命中</th><th>暴击</th><th>暴击率</th></tr></thead><tbody id="crit-rows"></tbody></table>
+      <table class="data-table"><thead><tr><th>技能</th><th>命中</th><th>暴击</th><th>暴击率</th></tr></thead><tbody id="crit-rows"></tbody></table>
     </div>
     <div id="enemy-pets">等待可识别的敌方阵容</div>
   </article>
@@ -1338,10 +1369,72 @@ $("packet-newer").onclick=operation(async()=>{
 $("packet-latest").onclick=operation(async()=>{
   packetHistory=[]; packetAfter=undefined; packetSelected.clear(); await readPackets();
 });
+let navKind="map", navPage=0, navVersion=0, navReady=false;
+async function readNavigation() {
+  const version=++navVersion, kind=navKind, session=sessionVersion;
+  const from=Number($("nav-from").value), to=Number($("nav-to").value);
+  const list=$("nav-list");
+  if(from && to && from>to) {
+    list.replaceChildren(); $("nav-count").textContent="起始年份不能晚于结束年份";
+    $("nav-page").textContent=""; setButton("nav-prev",false); setButton("nav-next",false); navReady=true;
+    return;
+  }
+  const result=await command("navigation.list",{kind,page:navPage,q:$("nav-query").value,from,to,
+    favorites:$("nav-stars").checked,history:$("nav-history").checked});
+  if(version!==navVersion || session!==sessionVersion || activeTab!=="navigation") return;
+  navPage=result.page; navReady=!!result.total;
+  $("nav-count").textContent=result.total ? "匹配 "+result.count+" / "+result.total : "等待游戏加载官方目录";
+  $("nav-page").textContent=(navPage+1)+" / "+result.pages;
+  setButton("nav-prev",navPage>0); setButton("nav-next",navPage+1<result.pages);
+  const nodes=result.rows.map(item=>{
+    const row=document.createElement("div"); row.className="nav-item";
+    const args={kind,index:item.index,revision:result.revision};
+    const star=battleText("button",item.favorite ? "★":"☆","btn small star");
+    star.setAttribute("aria-label",(item.favorite ? "取消收藏":"收藏")+item.name);
+    star.setAttribute("aria-pressed",String(item.favorite));
+    star.onclick=operation(async()=>{
+      await command("navigation.favorite",{...args,enabled:!item.favorite});
+      if(version===navVersion) await readNavigation();
+    });
+    const body=document.createElement("div");
+    const date=item.year ? (item.estimated ? "约 " : "")+item.year+" 年" : "年份未知";
+    body.append(battleText("strong",item.name),battleText("small",
+      [date,item.hidden ? "隐藏或历史":"",item.region,item.key].filter(Boolean).join(" · ")));
+    if(item.file) body.title=item.file;
+    const go=battleText("button",kind==="map" ? "传送":"打开","btn small");
+    go.onclick=operation(async()=>{
+      go.disabled=true;
+      try {
+        await command("navigation.open",args);
+        if(version===navVersion) $("nav-status").textContent="游戏已受理 · "+item.name;
+      } finally {go.disabled=false;}
+    });
+    row.append(star,body,go); return row;
+  });
+  list.replaceChildren(...nodes);
+}
+function queryNavigation(reset=false) {
+  if(reset) {
+    for(const id of ["query","from","to"]) $("nav-"+id).value="";
+    $("nav-stars").checked=$("nav-history").checked=false;
+  }
+  navPage=0; $("nav-status").textContent="";
+  void operation(readNavigation)();
+}
+for(const id of ["query","from","to","stars","history"]) $("nav-"+id).oninput=()=>queryNavigation();
+for(const kind of ["map","activity"]) $("nav-"+kind).onclick=()=>{
+  navKind=kind;
+  for(const id of ["map","activity"]) $("nav-"+id).setAttribute("aria-pressed",String(kind===id));
+  queryNavigation(true);
+};
+$("nav-reset").onclick=()=>queryNavigation(true);
+$("nav-prev").onclick=operation(async()=>{navPage=Math.max(0,navPage-1);await readNavigation();});
+$("nav-next").onclick=operation(async()=>{++navPage;await readNavigation();});
 let critical=null, critRevision=0;
 let battleSide="enemy", battleView="attributes", battleDetails=null, battleRevision="", itemNames=null, namesRequest=null;
 const loadoutNames={"equipment":"装备","soul-card":"魂卡","soul-artifact":"魂器","crystal-key":"晶钥"};
 function resetBattle() {
+  navReady=false; ++navVersion; $("nav-list").replaceChildren(); $("nav-status").textContent="";
   critical=null; ++critRevision; battleDetails=null; battleRevision=""; setBattleSide("enemy");
 }
 function battleText(tag,text,style) {
@@ -1521,6 +1614,7 @@ async function refresh() {
       if(activeMessageTab==="capture") await readPackets();
       else await readGamePanels();
     }
+    else if(activeTab==="navigation" && !navReady) await readNavigation();
     else if(activeTab==="battle") await readBattle();
     else if(activeTab==="settings") await Promise.all([readSettings(),readTheme()]);
     else if(activeTab==="lineups") await readLineup();
@@ -1554,6 +1648,7 @@ for(const button of document.querySelectorAll("[data-message]")){
 function activate(id) {
   if(activeTab!==id) window.scrollTo(0,0);
   if(id==="morph") morphModelsLoaded=false;
+  if(id==="navigation") navReady=false;
   activeTab=id; ++epoch;
   document.querySelectorAll("main>section").forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll("[data-tab]").forEach(b=>{if(b.dataset.tab===id)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});

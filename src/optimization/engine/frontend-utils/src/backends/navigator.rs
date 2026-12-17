@@ -6,6 +6,8 @@ mod aola_swf_capture;
 mod aola_skin_recipe;
 mod aola_display_patch;
 mod aola_game_ui;
+mod aola_navigation;
+pub use aola_navigation::install_navigation;
 mod aola_backpack_edits;
 mod aola_battle_edits;
 mod aola_notice_edits;
@@ -415,6 +417,9 @@ impl<F: FutureSpawner<Error> + 'static, I: NavigatorInterface> NavigatorBackend
         let spine_source = self.native_spine.as_ref().filter(|_| cache.is_some())
             .and_then(|spine| parse_spine_request(&processed_url)
                 .map(|req| spine.observer(processed_url.to_string(),req.is_battle)));
+        let navigation = self.aola_game_ui.as_ref().and_then(|_| {
+            aola_navigation::Capture::requested(&request, &processed_url)
+        });
         let catalog_request = self.morph_catalog.as_ref().filter(|_| {
             aola_morph_intercept::is_catalog_request(&request, &processed_url)
         }).map(|catalog| (catalog.clone(), processed_url.clone()));
@@ -591,6 +596,9 @@ impl<F: FutureSpawner<Error> + 'static, I: NavigatorInterface> NavigatorBackend
             return Box::pin(async move {
                 fetch.await.inspect_err(|_| trial.reject(resource, &version, "fetch", "fetch-failed"))
             });
+        }
+        if let Some(nav) = navigation {
+            return Box::pin(async move { Ok(nav.wrap(fetch.await?)) });
         }
         if let Some((catalog, url)) = catalog_request {
             return Box::pin(async move { Ok(aola_morph_intercept::capture_catalog(catalog, url, fetch.await?)) });
