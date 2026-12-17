@@ -71,7 +71,7 @@ class Fixture:
         if command == "app.snapshot":
             assert message["sessionId"] is None
             capabilities = ["packets.page", "packets.retain.set", "packets.export", "packets.intercept.set",
-                            "packets.clear", "battle.snapshot", "battle.details", "panel_capture.toggle",
+                            "packets.clear", "battle.snapshot", "battle.crit", "battle.details", "panel_capture.toggle",
                             "panel_capture.clear", "panel_capture.list", "morph.rules.read",
                             "morph.rules.replace", "morph.restore", "morph.models.list", "morph.models.openDir", "morph.models.importPoster"]
             capabilities += ["render.upscale.set", "render.rcas.set", "window.scale.set", "session.frameRate.set", "settings.read", "settings.patch", "background.read", "background.choose",
@@ -206,11 +206,18 @@ class Fixture:
         if command == "packets.export":
             item = next(row for row in self.packet_rows if row["seq"] == args["seq"])
             return {"seq": item["seq"], "text": "#send=" + json.dumps(item["data"]) + "|"}
+        if command == "battle.crit":
+            if args["action"] == "reset":
+                self.critical = {"enabled": True}
+            else:
+                self.critical = {"enabled": args["value"], "own": {"skills": [
+                    {"name": "离线多段", "hits": 4, "crits": 1}]}}
+            return self.critical
         if command == "battle.snapshot":
             details = self.battle or {"state": "unknown", "battleUniqueId": None,
                                       "selfPmmId": None, "lastCommand": None, "enemy": None}
             return {"state": details["state"], "battleId": 1, "switches": 0, "source": "offline",
-                    "updatedMs": 1800000000000, "details": details}
+                    "updatedMs": 1800000000000, "details": details, "critical": getattr(self, "critical", {})}
         raise AssertionError(f"Unexpected panel command: {command}")
 
 
@@ -593,6 +600,15 @@ def battle(page, fixture):
     fixture.battle = {**fixture.battle, "own": {"pmmId": 700, "pets": [{**own, "currentHp": 310}]}}
     expect(cards).to_have_count(1)
     expect(cards.first).to_contain_text("HP: 310/701")
+    page.locator("#battle-crit").click()
+    page.locator("#crit-enable").check()
+    expect(page.locator("#crit-rows")).to_contain_text("25.00%")
+    enemy_button.click()
+    expect(page.locator("#crit-rows tr")).to_have_count(0)
+    own_button.click()
+    expect(page.locator("#crit-rows")).to_contain_text("离线多段")
+    page.locator("#crit-reset").click()
+    expect(page.locator("#crit-summary")).to_contain_text("命中 0")
     page.locator("#battle-config").click()
     expect(cards.first.locator(".enemy-config-row img")).to_have_count(2)
     expect(summary).to_have_count(0)

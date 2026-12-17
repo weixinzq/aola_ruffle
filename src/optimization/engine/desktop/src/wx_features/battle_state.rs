@@ -330,6 +330,16 @@ impl BattleState {
         }
     }
 
+    pub(super) fn attacker_is_own(&self, param: &Value) -> Option<bool> {
+        let slot = number(&param["reqSId"])?;
+        let owner = self.summons.get(&slot).map(|s| s.caller).or_else(|| {
+            self.sides.iter().find_map(|(&id, pets)| {
+                pets.iter().any(|p| p.slot == Some(slot)).then_some(id)
+            })
+        })?;
+        Some(owner == i64::from(self.self_id?))
+    }
+
     fn side_snapshot(&self, owners: &[i64]) -> Option<Value> {
         let mut pets = Vec::new();
         for owner in owners {

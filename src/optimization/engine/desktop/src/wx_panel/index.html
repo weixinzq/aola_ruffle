@@ -175,7 +175,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
       <button class="btn small" id="battle-own" aria-pressed="false">己方</button>
     </div><div class="row" role="group" aria-label="查看内容">
       <button class="btn small" id="battle-attributes" aria-pressed="true">属性</button>
-      <button class="btn small" id="battle-config" aria-pressed="false">配置</button></div></div>
+      <button class="btn small" id="battle-config" aria-pressed="false">配置</button>
+      <button class="btn small" id="battle-crit" aria-pressed="false">暴击统计</button></div></div>
+    <div id="critical" hidden>
+      <div class="row">
+        <label><input type="checkbox" id="crit-enable"> 开启统计</label>
+        <label><input type="checkbox" id="crit-cumulative"> 跨战斗累计</label>
+        <button class="btn small" id="crit-reset">重置双方</button>
+      </div>
+      <p class="hint" id="crit-summary"></p>
+      <table><thead><tr><th>技能</th><th>命中</th><th>暴击</th><th>暴击率</th></tr></thead><tbody id="crit-rows"></tbody></table>
+    </div>
     <div id="enemy-pets">等待可识别的敌方阵容</div>
   </article>
 </section>
@@ -1328,10 +1338,11 @@ $("packet-newer").onclick=operation(async()=>{
 $("packet-latest").onclick=operation(async()=>{
   packetHistory=[]; packetAfter=undefined; packetSelected.clear(); await readPackets();
 });
+let critical=null, critRevision=0;
 let battleSide="enemy", battleView="attributes", battleDetails=null, battleRevision="", itemNames=null, namesRequest=null;
 const loadoutNames={"equipment":"装备","soul-card":"魂卡","soul-artifact":"魂器","crystal-key":"晶钥"};
 function resetBattle() {
-  battleDetails=null; battleRevision=""; setBattleSide("enemy");
+  critical=null; ++critRevision; battleDetails=null; battleRevision=""; setBattleSide("enemy");
 }
 function battleText(tag,text,style) {
   const node=document.createElement(tag); node.textContent=text;
@@ -1389,7 +1400,36 @@ function petConfiguration(card,pet) {
   if(!row.childElementCount) row.append(battleText("span","暂无配置","hint"));
   card.append(row);
 }
+function renderCritical() {
+  $("crit-enable").checked=!!critical?.enabled;
+  $("crit-cumulative").checked=!!critical?.cumulative;
+  const stats=critical?.[battleSide], rows=[], rate=(c,h)=>h ? (c*100/h).toFixed(2)+"%" : "—";
+  let hits=0, crits=0;
+  for(const s of stats?.skills || []) {
+    hits+=s.hits; crits+=s.crits;
+    const row=document.createElement("tr");
+    row.append(tableCell(s.name || "技能 #"+s.id),tableCell(s.hits),tableCell(s.crits),tableCell(rate(s.crits,s.hits)));
+    rows.push(row);
+  }
+  $("crit-rows").replaceChildren(...rows);
+  const last=stats?.last;
+  $("crit-summary").textContent=(critical?.enabled ? "" : "统计已关闭 · ")+
+    "命中 "+hits+" · 暴击 "+crits+" · 暴击率 "+rate(crits,hits)+" · 上回合 "+(last?.crits||0)+"/"+(last?.hits||0);
+}
+for(const action of ["enable","cumulative","reset"]) {
+  const button=$("crit-"+action);
+  button.onclick=operation(async()=>{
+    const revision=++critRevision;
+    try {
+      const result=await command("battle.crit",{action,value:!!button.checked});
+      if(revision===critRevision) critical=result;
+    } finally { ++critRevision; renderCritical(); }
+  });
+}
 function renderRoster() {
+  const stats=battleView==="crit";
+  $("critical").hidden=!stats; $("enemy-pets").hidden=stats;
+  if(stats) { $("enemy-summary")?.remove(); renderCritical(); return; }
   const container=$("enemy-pets"), pets=battleDetails?.[battleSide]?.pets || [];
   const statsList=pets.map(petSums);
   const maxAtk=Math.max(...statsList.map(stats=>stats.atkSum ?? -Infinity));
@@ -1442,7 +1482,7 @@ function setBattleSide(side) {
 }
 function setBattleView(view) {
   battleView=view;
-  for(const id of ["attributes","config"]) $("battle-"+id).setAttribute("aria-pressed",String(id===view));
+  for(const id of ["attributes","config","crit"]) $("battle-"+id).setAttribute("aria-pressed",String(id===view));
   renderRoster();
   if(view==="config" && !namesRequest) {
     namesRequest=fetch("/battle-assets/names.json").then(r=>r.ok ? r.json() : {}).then(names=>{
@@ -1454,11 +1494,17 @@ $("battle-enemy").onclick=()=>setBattleSide("enemy");
 $("battle-own").onclick=()=>setBattleSide("own");
 $("battle-attributes").onclick=()=>setBattleView("attributes");
 $("battle-config").onclick=()=>setBattleView("config");
+$("battle-crit").onclick=()=>setBattleView("crit");
 async function readBattle() {
   if (!cap("battle.snapshot")) { resetBattle(); $("enemy-pets").textContent="战况数据未就绪"; return; }
   const view=epoch, version=sessionVersion;
+  const statVersion=critRevision;
   const battle=await command("battle.snapshot");
   if(view!==epoch || version!==sessionVersion || activeTab!=="battle") return;
+  if(battle.critical && statVersion===critRevision) {
+    critical=battle.critical;
+    if(battleView==="crit") renderCritical();
+  }
   const details=battle.details ?? null, revision=JSON.stringify(details);
   if(revision!==battleRevision) { battleDetails=details; battleRevision=revision; renderRoster(); }
 }

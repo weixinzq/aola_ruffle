@@ -867,6 +867,11 @@ impl<'gc> EditText<'gc> {
     /// have already been calculated and applied to HTML trees lowered into the
     /// text-span representation.
     pub fn relayout(self, context: &mut dyn LayoutContext<'gc>) {
+        // A script can replace a focused placeholder without resetting the caret.
+        if let Some(mut selection) = self.selection() {
+            selection.clamp(self.0.text_spans.borrow().text().len());
+            self.0.selection.set(Some(selection));
+        }
         let autosize = self.0.autosize.get();
         let is_word_wrap = self.0.flags.get().contains(EditTextFlag::WORD_WRAP);
         let movie = self.0.shared.swf;
@@ -1835,6 +1840,12 @@ impl<'gc> EditText<'gc> {
         match event {
             ImeEvent::Preedit(text, _) if text.is_empty() => self.ensure_ime_finished(context),
             ImeEvent::Preedit(text_utf8, cursor_utf8) => {
+                if self.0.ime_data.borrow().is_none() {
+                    let area = self.ime_cursor_area(context.stage.view_matrix());
+                    context.send_notification(PlayerNotification::ImeNotification(
+                        ImeNotification::ImeCursorAreaUpdated(area),
+                    ));
+                }
                 let ime_data = self.ensure_ime_started(context);
 
                 let text: WString = WString::from_utf8(&text_utf8);
@@ -1866,7 +1877,10 @@ impl<'gc> EditText<'gc> {
                 });
                 self.set_selection(new_selection);
             }
-            ImeEvent::Commit(text) => self.text_input(text, context),
+            ImeEvent::Commit(text) => {
+                self.ensure_ime_finished(context);
+                self.text_input(text, context);
+            }
         };
     }
 
@@ -2956,9 +2970,19 @@ impl<'gc> EditText<'gc> {
         }
     }
 
-    fn ime_cursor_area(self) -> ImeCursorArea {
-        // TODO We should be smarter here and return an area closer to the cursor.
-        let bounds = self.world_bounds(BoundsMode::Engine);
+    pub(crate) fn ime_cursor_area(self, view: Matrix) -> ImeCursorArea {
+        let caret = self.selection().map(|s| s.to).unwrap_or(0);
+        let layout = self.0.layout.borrow();
+        let local = layout.char_bounds(caret).map(|r| (r, r.x_min)).or_else(|| {
+            layout.char_bounds(caret.checked_sub(1)?).map(|r| (r, r.x_max))
+        });
+        let bounds = if let Some((mut rect, x)) = local {
+            rect.x_min = x;
+            rect.x_max = x + Twips::ONE_PX;
+            view * self.local_to_global_matrix() * self.layout_to_local_matrix() * rect
+        } else {
+            view * self.world_bounds(BoundsMode::Engine)
+        };
         ImeCursorArea {
             x: bounds.x_min.to_pixels(),
             y: bounds.y_min.to_pixels(),
@@ -3147,7 +3171,7 @@ impl<'gc> TInteractiveObject<'gc> for EditText<'gc> {
                 } else {
                     ImePurpose::Standard
                 },
-                cursor_area: self.ime_cursor_area(),
+                cursor_area: self.ime_cursor_area(context.stage.view_matrix()),
             }
         } else {
             ImeNotification::ImeNotReady
@@ -3671,4 +3695,26 @@ struct EditTextRenderState {
     /// Used for delaying rendering the caret, so that it's
     /// rendered outside of the text mask.
     draw_caret_command: Option<RenderCommand>,
+}
+
+#[test]
+fn aola_ime_preedit_replaces_cleared_placeholder_and_commits_once() {
+    let player = crate::player::PlayerBuilder::new().build();
+    player.lock().unwrap().mutate_with_update_context(|ctx| {
+        let field = EditText::new(ctx, *ctx.root_swf, 30.0, 50.0, 200.0, 30.0);
+        field.set_editable(true);
+        field.set_text(WStr::from_units(b"placeholder"), ctx);
+        field.set_selection(Some(TextSelection::for_position(11)));
+        field.set_text(WStr::empty(), ctx);
+        assert_eq!(field.selection().unwrap().start(), 0);
+        for raw in ["n", "ni", "nihao"] {
+            field.ime(ImeEvent::Preedit(raw.into(), Some((raw.len(), raw.len()))), ctx);
+            assert_eq!(field.text().to_utf8_lossy(), raw);
+        }
+        field.ime(ImeEvent::Commit("你好".into()), ctx);
+        assert_eq!(field.text().to_utf8_lossy(), "你好");
+        field.ime(ImeEvent::Preedit("ma".into(), None), ctx);
+        field.ime(ImeEvent::Preedit(String::new(), None), ctx);
+        assert_eq!(field.text().to_utf8_lossy(), "你好");
+    });
 }

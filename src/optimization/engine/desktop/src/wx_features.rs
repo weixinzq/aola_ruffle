@@ -12,6 +12,7 @@ pub(crate) mod workshop;
 pub mod game_ui;
 pub mod lineups;
 mod battle_state;
+mod critical;
 mod packet_log;
 mod protocol;
 

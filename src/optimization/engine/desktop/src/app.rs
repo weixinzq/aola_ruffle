@@ -43,6 +43,7 @@ struct MainWindow {
     mouse_move_pending: bool,
 
     modifiers: Modifiers,
+    ime_composing: bool,
     min_window_size: LogicalSize<u32>,
     max_window_size: PhysicalSize<u32>,
     no_gui: bool,
@@ -166,6 +167,7 @@ impl MainWindow {
                 self.handle_player_event(PlayerEvent::FocusGained);
             }
             WindowEvent::Focused(false) => {
+                self.ime_composing = false;
                 self.handle_player_event(PlayerEvent::FocusLost);
             }
             WindowEvent::MouseInput { button, state, .. } => {
@@ -264,6 +266,11 @@ impl MainWindow {
                         .send_event(RuffleEvent::ExitFullScreen);
                 }
 
+                // The Windows IME delivers the text separately via Preedit/Commit.
+                if cfg!(windows) && (event.logical_key == Key::Named(NamedKey::Process)
+                    || (self.ime_composing && event.state == ElementState::Pressed)) {
+                    return;
+                }
                 let key = winit_input_to_ruffle_key_descriptor(&event);
                 match event.state {
                     ElementState::Pressed => {
@@ -288,12 +295,18 @@ impl MainWindow {
             WindowEvent::Ime(ime) => match ime {
                 Ime::Enabled => {}
                 Ime::Preedit(text, cursor) => {
+                    self.ime_composing = !text.is_empty();
                     self.handle_player_event(PlayerEvent::Ime(ImeEvent::Preedit(text, cursor)));
                 }
                 Ime::Commit(text) => {
+                    self.ime_composing = false;
                     self.handle_player_event(PlayerEvent::Ime(ImeEvent::Commit(text)));
                 }
-                Ime::Disabled => {}
+                Ime::Disabled => {
+                    if std::mem::take(&mut self.ime_composing) {
+                        self.handle_player_event(PlayerEvent::Ime(ImeEvent::Preedit(String::new(), None)));
+                    }
+                }
             },
             _ => (),
         }
@@ -737,6 +750,7 @@ impl ApplicationHandler<RuffleEvent> for App {
                 mouse_pos: PhysicalPosition::new(0.0, 0.0),
                 mouse_move_pending: false,
                 modifiers: Modifiers::default(),
+                ime_composing: false,
                 time: Instant::now(),
                 next_frame_time: None,
                 event_loop_proxy,
@@ -819,7 +833,7 @@ impl ApplicationHandler<RuffleEvent> for App {
             }
             RuffleEvent::WxGameFocus(focused) => {
                 if let (Some(host), Some(main)) = (&mut self.wx_host, &mut self.main_window) {
-                    if !focused { main.modifiers = Modifiers::default(); }
+                    if !focused { main.modifiers = Modifiers::default(); main.ime_composing = false; }
                     host.focus_changed(&main.player, focused, main.gui.window_to_movie_position(main.mouse_pos));
                 }
                 return;
@@ -942,7 +956,7 @@ impl ApplicationHandler<RuffleEvent> for App {
                         cursor_area,
                     }) => {
                         let ime_enabled = main_window.preferences.ime_enabled()
-                            .unwrap_or(main_window.preferences.cli.aoqi_host || main_window.is_tools_child);
+                            .unwrap_or(main_window.preferences.cli.aoqi_host || main_window.preferences.cli.aola_host || main_window.is_tools_child);
                         main_window.gui.set_ime_allowed(ime_enabled);
                         main_window.gui.set_ime_purpose(purpose);
                         main_window.gui.set_ime_cursor_area(cursor_area);
@@ -958,6 +972,7 @@ impl ApplicationHandler<RuffleEvent> for App {
                         main_window.gui.set_ime_cursor_area(cursor_area);
                     }
                     PlayerNotification::ImeNotification(ImeNotification::ImeNotReady) => {
+                        main_window.ime_composing = false;
                         main_window.gui.set_ime_allowed(false);
                     }
                 }

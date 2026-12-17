@@ -194,6 +194,7 @@ impl ToolsService {
         }
         for key in [
             "battle.details",
+            "battle.crit",
             "packets.page",
             "packets.intercept.set",
             "packets.clear",
@@ -207,7 +208,7 @@ impl ToolsService {
     pub fn command(&mut self, name: &str, p: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "packets.page" | "packets.intercept.set" | "packets.clear" | "packets.retain.set"
-            | "packets.export" => self.packets.command(name, p),
+            | "packets.export" | "battle.crit" => self.packets.command(name, p),
             "panel_capture.toggle" => p["enabled"]
                 .as_bool()
                 .ok_or_else(|| "InvalidArguments".to_string())
@@ -230,6 +231,7 @@ impl ToolsService {
             "battle.snapshot" => {
                 let mut snapshot = LIVE.get().unwrap().lock().unwrap().battle();
                 snapshot["details"] = self.packets.battle_details();
+                snapshot["critical"] = json!(self.packets.critical());
                 Ok(snapshot)
             }
             _ => return None,

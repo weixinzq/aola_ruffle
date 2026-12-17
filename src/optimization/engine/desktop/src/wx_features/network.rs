@@ -83,6 +83,7 @@ struct Row {
 #[derive(Default)]
 struct View {
     battle: Option<Arc<Value>>,
+    critical: super::critical::Critical,
     epoch: u64,
     seq: u64,
     rows: VecDeque<Arc<Row>>,
@@ -203,6 +204,10 @@ impl BattleFeed {
         let Some(param) = packet.parameters.as_ref() else {
             return false;
         };
+        if packet.command == "2402" && self.owner == Some((handle, generation)) {
+            view.lock().unwrap().critical.observe("2402", param, || None);
+            return false;
+        }
         if self.owner != Some((handle, generation)) {
             if self
                 .owner
@@ -223,7 +228,9 @@ impl BattleFeed {
             return false;
         }
         let snapshot = Arc::new(self.state.snapshot());
-        view.lock().unwrap().battle = Some(snapshot);
+        let mut view = view.lock().unwrap();
+        view.critical.observe(&packet.command, param, || self.state.attacker_is_own(param));
+        view.battle = Some(snapshot);
         true
     }
 }
@@ -569,6 +576,10 @@ impl Packets {
     pub fn available(&self) -> bool {
         self.hub.is_ok()
     }
+    pub fn critical(&self) -> Option<Value> {
+        let view = self.hub.as_ref().ok()?.view.try_lock().ok()?;
+        (view.epoch == self.epoch).then(|| view.critical.snapshot())
+    }
     pub fn battle_details(&mut self) -> Value {
         if let Ok(hub) = &self.hub
             && let Ok(view) = hub.view.try_lock()
@@ -601,6 +612,10 @@ impl Packets {
             return Ok(json!({"requested":enabled}));
         }
         let mut view = hub.view.try_lock().map_err(|_| "Busy")?;
+        if name == "battle.crit" {
+            if view.epoch != self.epoch { return Err("Busy".into()); }
+            return view.critical.configure(p);
+        }
         if matches!(name, "packets.intercept.set" | "packets.clear") {
             if view.epoch != self.epoch {
                 return Err("Busy: 抓包会话正在切换".into());
