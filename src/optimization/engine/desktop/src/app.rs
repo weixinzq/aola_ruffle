@@ -803,6 +803,16 @@ impl ApplicationHandler<RuffleEvent> for App {
                 if let Some(host) = &mut self.wx_host { host.page_ready(generation); }
                 return;
             }
+            RuffleEvent::WxClearOverlays => {
+                if let (Some(host), Some(main)) = (&self.wx_host, &self.main_window) {
+                    if let Some(mut player) = main.player.get() {
+                        player.try_call_internal_interface("onAolaClearOverlays", []);
+                    }
+                    host.focus_game(main.gui.window());
+                    main.gui.window().request_redraw();
+                }
+                return;
+            }
             RuffleEvent::WxOpenPanel => {
                 if let Some(host) = &mut self.wx_host { host.open(); }
                 return;

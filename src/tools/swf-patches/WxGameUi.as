@@ -2,6 +2,7 @@ package aola.tools {
     import flash.external.ExternalInterface;
     import flash.system.ApplicationDomain;
     import flash.display.DisplayObject;
+    import flash.display.DisplayObjectContainer;
     import flash.utils.getQualifiedClassName;
 
     public final class WxGameUi {
@@ -11,6 +12,7 @@ package aola.tools {
             try {
                 if (!ExternalInterface.available) return;
                 ExternalInterface.addCallback("onAolaOpenPanel", openPanel);
+                ExternalInterface.addCallback("onAolaClearOverlays", clearOverlays);
                 ExternalInterface.addCallback("onAolaThemeApply", applyTheme);
                 ExternalInterface.addCallback("onAolaThemeRead", readTheme);
                 ExternalInterface.addCallback("onAolaWorkshopReady", workshopReady);
@@ -60,6 +62,43 @@ package aola.tools {
                 socket.sendXtMsg(int(packet.id), packet.cmd, param);
                 return '{"ok":true}';
             } catch (error:Error) { return '{"ok":false,"reason":"SendFailed"}'; }
+        }
+
+        private static function clearOverlays():Boolean {
+            var handled:Boolean = false;
+            // ProgressFullSprite removes only its own dialogs. Keep confirmations intact.
+            try {
+                var progress:Object = definition("mmo.common.ProgressFullSprite");
+                if (progress) {
+                    progress.close();
+                    progress.unlockScreen();
+                    handled = true;
+                }
+            } catch (ignored:Error) {}
+            try {
+                var layers:Object = definition("mmo.loader.layer.LayerManager");
+                if (!layers) return handled;
+                var fight:DisplayObjectContainer = layers.getFightingTips() as DisplayObjectContainer;
+                for each (var layer:DisplayObjectContainer in [fight, layers.getBaseTips()]) {
+                    if (!layer) continue;
+                    for (var i:int = layer.numChildren - 1; i >= 0; i--) layer.removeChildAt(i);
+                    handled = true;
+                }
+                // PetHolder attaches its popup to a sibling container outside the tips layer.
+                if (fight && fight.stage) {
+                    var todo:Array = [fight.stage];
+                    while (todo.length) {
+                        var parent:DisplayObjectContainer = todo.pop();
+                        for (i = parent.numChildren - 1; i >= 0; i--) {
+                            var child:DisplayObject = parent.getChildAt(i);
+                            if (getQualifiedClassName(child) == "mmo.petfightnew.common.panel::PetSkillTips")
+                                parent.removeChildAt(i);
+                            else if (child is DisplayObjectContainer) todo.push(child);
+                        }
+                    }
+                }
+            } catch (ignored:Error) {}
+            return handled;
         }
 
         private static function openPanel(id:String):String {

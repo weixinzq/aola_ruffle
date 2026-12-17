@@ -420,14 +420,19 @@ fn hwnd(window: &Window) -> HWND {
 struct Toolbar {
     bar: HWND,
     button: HWND,
+    clear: HWND,
     font: HFONT,
     dpi: u32,
     proxy: Box<EventLoopProxy<RuffleEvent>>,
 }
 
 unsafe extern "system" fn toolbar_event(window: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
-    let event = if msg == WM_COMMAND && (w & 0xffff) == 1 && (w >> 16) == BN_CLICKED as usize {
-        Some(RuffleEvent::WxOpenPanel)
+    let event = if msg == WM_COMMAND && (w >> 16) == BN_CLICKED as usize {
+        match w & 0xffff {
+            1 => Some(RuffleEvent::WxOpenPanel),
+            2 => Some(RuffleEvent::WxClearOverlays),
+            _ => None,
+        }
     } else if msg == WM_KEYDOWN && w == windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F8 as usize {
         if l & (1 << 30) != 0 { return 0; }
         Some(RuffleEvent::WxTogglePanel)
@@ -452,10 +457,12 @@ impl Toolbar {
         anyhow::ensure!(!bar.is_null(), "Unable to create player toolbar");
         let button = unsafe { CreateWindowExW(0, w!("BUTTON"), w!("功能面板"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
             0, 0, 1, 1, bar, 1usize as _, instance, null_mut()) };
-        let toolbar = Self { bar, button, font: null_mut(), dpi: 0, proxy: Box::new(proxy) };
-        anyhow::ensure!(!button.is_null(), "Unable to create tools button");
+        let clear = unsafe { CreateWindowExW(0, w!("BUTTON"), w!("清转圈 / 提示"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+            0, 0, 1, 1, bar, 2usize as _, instance, null_mut()) };
+        let toolbar = Self { bar, button, clear, font: null_mut(), dpi: 0, proxy: Box::new(proxy) };
+        anyhow::ensure!(!button.is_null() && !clear.is_null(), "Unable to create tools button");
         let id = &*toolbar.proxy as *const _ as usize;
-        for window in [bar, button] {
+        for window in [bar, button, clear] {
             anyhow::ensure!(unsafe { SetWindowSubclass(window, Some(toolbar_event), id, id) } != 0,
                 "Unable to handle tools button");
         }
@@ -474,6 +481,7 @@ impl Toolbar {
                     let font = CreateFontIndirectW(&metrics.lfMessageFont);
                     if !font.is_null() {
                         SendMessageW(self.button, WM_SETFONT, font as usize, 1);
+                        SendMessageW(self.clear, WM_SETFONT, font as usize, 1);
                         if !self.font.is_null() { DeleteObject(self.font); }
                         self.font = font;
                     }
@@ -481,6 +489,7 @@ impl Toolbar {
             }
             MoveWindow(self.bar, 0, 0, width as i32, height as i32, 1);
             MoveWindow(self.button, px(6.0), px(4.0), px(100.0), px(28.0), 1);
+            MoveWindow(self.clear, px(112.0), px(4.0), px(118.0), px(28.0), 1);
         }
     }
 }
@@ -489,7 +498,7 @@ impl Drop for Toolbar {
     fn drop(&mut self) {
         let id = &*self.proxy as *const _ as usize;
         unsafe {
-            for window in [self.button, self.bar] {
+            for window in [self.button, self.clear, self.bar] {
                 if !window.is_null() { RemoveWindowSubclass(window, Some(toolbar_event), id); }
             }
             DestroyWindow(self.bar);

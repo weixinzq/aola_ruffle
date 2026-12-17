@@ -44,6 +44,7 @@ def run_probes(work, runner, skins, start=None, control=None):
     expected="""empty -1 unavailable
 workshop missing false SocketUnavailable
 child only false 0
+cleanup /1/1/4 true CU/0/0/3
 settings requested activityres/activity240927/controlbarskinsetting/controlbarskinsetting_code mmo.activity240927.controlbarskinsetting.panel.CBSS_MainPl
 summoner requested activityres/activity250516/newzhaohuanshi/newzhaohuanshi_code mmo.activity250516.newzhaohuanshi.panel.NZHS_MainPl
 unknown blocked

@@ -1,4 +1,7 @@
 package {
+    import mmo.petfightnew.common.panel.PetSkillTips;
+    import mmo.loader.layer.LayerManager;
+    import mmo.common.ProgressFullSprite;
     import flash.display.Sprite;
     import mmo.framework.comm.SocketClient;
     import mmo.interfaces.ServiceContainer;
@@ -8,8 +11,16 @@ package {
         public function WxGameUiControlProbe() {
             ControlBarSkinHandler.root=this;
             ControlBarSkinHandler.select(0);
+            addChild(LayerManager.getFightingTips());
+            addChild(new PetSkillTips());
+            addChild(new Sprite());
         }
         public function set fighting(value:Boolean):void {ServiceContainer.fight=value;}
+        public function get overlays():String {
+            return ProgressFullSprite.actions + "/" +
+                LayerManager.getFightingTips().numChildren + "/" +
+                LayerManager.getBaseTips().numChildren + "/" + numChildren;
+        }
         public function get lastPanel():String {return Panel_Helper.last;}
         public function get workshopSocket():Object {return SocketClient.instance;}
     }
@@ -70,4 +81,26 @@ package mmo.controlv2.controlbarskin {
 package aola.theme.t10.mmo.controlv2.controlbarskin.skin {
     import flash.display.Sprite;
     public class Skin10 extends Sprite {}
+}
+
+package mmo.common {
+    public class ProgressFullSprite {
+        public static var actions:String="";
+        public static function close():void {actions+="C";}
+        public static function unlockScreen():void {actions+="U";}
+    }
+}
+package mmo.loader.layer {
+    import flash.display.Sprite;
+    public class LayerManager {
+        private static function make():Sprite {var s:Sprite=new Sprite(); s.addChild(new Sprite()); return s;}
+        private static var base:Sprite=make();
+        private static var battle:Sprite=make();
+        public static function getFightingTips():Sprite {return battle;}
+        public static function getBaseTips():Sprite {return base;}
+    }
+}
+package mmo.petfightnew.common.panel {
+    import flash.display.Sprite;
+    public class PetSkillTips extends Sprite {}
 }

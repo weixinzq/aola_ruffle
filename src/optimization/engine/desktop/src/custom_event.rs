@@ -34,6 +34,8 @@ pub enum RuffleEvent {
     #[cfg(windows)]
     WxOpenPanel,
     #[cfg(windows)]
+    WxClearOverlays,
+    #[cfg(windows)]
     WxTogglePanel,
     #[cfg(windows)]
     WxPanelHidden,

@@ -25,6 +25,7 @@ package {
         private function ready(e:Event):void {
             trace("child only",ApplicationDomain.currentDomain.hasDefinition("mmo.play.activity.helper.Panel_Helper"),
                   callbacks.onAolaThemeRead());
+            trace("cleanup",Object(game.content).overlays,callbacks.onAolaClearOverlays(),Object(game.content).overlays);
             trace("settings",callbacks.onAolaOpenPanel("theme-settings"),Object(game.content).lastPanel);
             trace("summoner",callbacks.onAolaOpenPanel("summoner"),Object(game.content).lastPanel);
             trace("unknown",callbacks.onAolaOpenPanel("unknown"));
