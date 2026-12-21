@@ -3,7 +3,7 @@ use crate::player::PlayerController;
 use ruffle_core::external::Value as Flash;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,33 @@ fn validate_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-type Plans = BTreeMap<(u32, String), Preset>;
+
+#[derive(Clone)]
+struct StoredPlan {
+    preset: Preset,
+    path: PathBuf,
+}
+type Plans = BTreeMap<(u32, String), StoredPlan>;
+type Favorites = BTreeMap<u32, BTreeSet<String>>;
+
+fn favorites_path(dir: &Path) -> PathBuf {
+    dir.with_file_name("lineup-favorites.json")
+}
+fn load_favorites(dir: &Path) -> Favorites {
+    let Ok(bytes) = fs::read(favorites_path(dir)) else {
+        return Favorites::new();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+fn write_favorites(dir: &Path, favorites: &Favorites) -> Result<(), String> {
+    let path = favorites_path(dir);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let bytes = serde_json::to_vec_pretty(favorites).map_err(|e| e.to_string())?;
+    crate::aoqi_storage::atomic_write(&path, &bytes)
+}
+
 fn load(dir: &Path) -> Result<Plans, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut result = Plans::new();
@@ -98,16 +124,14 @@ fn load(dir: &Path) -> Result<Plans, String> {
         let plan: Preset = serde_json::from_slice(&buf)
             .map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
         plan.validate()?;
-        if result
-            .insert((plan.owner_player_id, plan.name.clone()), plan)
-            .is_some()
-        {
+        let key = (plan.owner_player_id, plan.name.clone());
+        if result.insert(key, StoredPlan { preset: plan, path }).is_some() {
             return Err("同角色存在同名方案".into());
         }
     }
     Ok(result)
 }
-fn write(dir: &Path, preset: &Preset) -> Result<(), String> {
+fn write(dir: &Path, preset: &Preset) -> Result<PathBuf, String> {
     preset.validate()?;
     let lock = OpenOptions::new()
         .read(true)
@@ -126,11 +150,29 @@ fn write(dir: &Path, preset: &Preset) -> Result<(), String> {
         return Err("同名文件已存在，请另起名字".into());
     }
     let bytes = serde_json::to_vec_pretty(preset).map_err(|e| e.to_string())?;
-    crate::aoqi_storage::atomic_write(&path, &bytes)
+    crate::aoqi_storage::atomic_write(&path, &bytes)?;
+    Ok(path)
+}
+fn delete_plan(dir: &Path, owner: u32, name: &str) -> Result<(), String> {
+    validate_name(name)?;
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("lineups.lock"))
+        .map_err(|e| e.to_string())?;
+    lock.try_lock().map_err(|_| "另一个播放器正在修改阵容")?;
+    let plans = load(dir)?;
+    let Some(stored) = plans.get(&(owner, name.to_owned())) else {
+        return Err("本角色没有这个阵容方案".into());
+    };
+    fs::remove_file(&stored.path).map_err(|e| format!("无法删除方案文件：{e}"))
 }
 
 struct Library {
     plans: Plans,
+    favorites: Favorites,
     loading: bool,
     error: Option<String>,
 }
@@ -145,8 +187,9 @@ pub struct Lineups {
     root: PathBuf,
     library: Arc<Mutex<Library>>,
     pending: Option<Capture>,
+    last_owner: Option<u32>,
     next_token: u64,
-    writer: Option<thread::JoinHandle<Result<(), String>>>,
+    writer: Option<thread::JoinHandle<Result<String, String>>>,
     message: String,
     failed: bool,
 }
@@ -156,6 +199,7 @@ impl Lineups {
         let root = root.join("lineups");
         let library = Arc::new(Mutex::new(Library {
             plans: Plans::new(),
+            favorites: Favorites::new(),
             loading: true,
             error: None,
         }));
@@ -163,17 +207,20 @@ impl Lineups {
         let folder = root.clone();
         thread::spawn(move || {
             let plans = load(&folder);
+            let favorites = load_favorites(&folder);
             let mut lib = target.lock().unwrap();
             match plans {
                 Ok(map) => lib.plans = map,
                 Err(e) => lib.error = Some(e),
             }
+            lib.favorites = favorites;
             lib.loading = false;
         });
         Self {
             root,
             library,
             pending: None,
+            last_owner: None,
             next_token: 0,
             writer: None,
             message: String::new(),
@@ -182,35 +229,75 @@ impl Lineups {
     }
     pub fn reset(&mut self) {
         self.pending = None;
+        self.last_owner = None;
         // A completed capture belongs to its original owner and can finish its atomic write.
         self.writer.take();
         self.message.clear();
         self.failed = false;
     }
-    fn unavailable() -> Value {
-        json!({"current":null,"sections":[],"stage":"unavailable","canSave":false,"message":"请在战外打开自己的亚比背包"})
+    fn unavailable(in_battle: bool) -> Value {
+        let msg = if in_battle {
+            "战斗中暂不可更换阵容"
+        } else {
+            "请先登录游戏并进入场景"
+        };
+        json!({"current":null,"sections":[],"stage":"unavailable","canSave":false,"message":msg})
     }
-    fn call(player: &PlayerController, name: &str, args: Vec<Flash>) -> Value {
-        if let Some(Flash::String(raw)) = player
-            .get()
-            .and_then(|mut p| p.try_call_internal_interface(name, args))
-        {
-            if let Ok(value) = serde_json::from_str(&raw) {
-                return value;
+    fn call(player: &PlayerController, primary: &str, fallback: &str, args: Vec<Flash>) -> Value {
+        if let Some(mut p) = player.get() {
+            for name in [primary, fallback] {
+                if let Some(Flash::String(raw)) =
+                    p.try_call_internal_interface(name, args.clone())
+                    && let Ok(value) = serde_json::from_str(&raw)
+                {
+                    return value;
+                }
             }
         }
-        Self::unavailable()
+        Self::unavailable(false)
+    }
+    fn track_owner(&mut self, game: &Value) {
+        if let Some(owner) = game["current"]["ownerPlayerId"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|id| *id > 0)
+        {
+            self.last_owner = Some(owner);
+        }
     }
     fn snapshot(&self, mut game: Value) -> Value {
-        let owner = game["current"]["ownerPlayerId"].as_u64().unwrap_or(0);
+        let owner = game["current"]["ownerPlayerId"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|id| *id > 0)
+            .or(self.last_owner)
+            .unwrap_or(0);
         let lib = self.library.lock().unwrap();
-        let plans: Vec<_> = lib
-            .plans
-            .keys()
-            .filter(|(id, _)| u64::from(*id) == owner)
-            .map(|(_, name)| name)
-            .collect();
+        let favs = lib.favorites.get(&owner);
+        let mut plans = Vec::new();
+        let mut plan_items = Vec::new();
+        for ((id, name), stored) in &lib.plans {
+            if *id != owner {
+                continue;
+            }
+            plans.push(name);
+            let preset = &stored.preset;
+            plan_items.push(json!({
+                "name": preset.name,
+                "savedAt": preset.saved_at,
+                "favorite": favs.is_some_and(|set| set.contains(&preset.name)),
+                "pets": preset.pets.iter().map(|p| json!({
+                    "petId": p.pet_id,
+                    "raceId": p.race_id,
+                    "name": p.name,
+                })).collect::<Vec<_>>(),
+                "hasCards": preset.pets.iter().any(|p| p.soul_cards.is_some()),
+                "hasArtifacts": preset.pets.iter().any(|p| p.soul_artifacts.is_some()),
+                "hasKeys": preset.pets.iter().any(|p| p.crystal_keys.is_some()),
+            }));
+        }
         game["plans"] = json!(plans);
+        game["planItems"] = json!(plan_items);
         if let Some(e) = &lib.error {
             game["stage"] = json!("failed");
             game["message"] = json!(e);
@@ -245,7 +332,7 @@ impl Lineups {
     pub fn tick(&mut self, player: &PlayerController, in_battle: fn() -> bool) {
         if self.writer.as_ref().is_some_and(|w| w.is_finished()) {
             match self.writer.take().unwrap().join() {
-                Ok(Ok(())) => self.message = "已保存两次回读一致的背包与配置".into(),
+                Ok(Ok(text)) => self.message = text,
                 Ok(Err(e)) => self.fail(e),
                 Err(_) => self.fail("保存阵容失败"),
             }
@@ -259,10 +346,11 @@ impl Lineups {
         }
         wait.next = now + Duration::from_millis(100);
         let game = if in_battle() {
-            Self::unavailable()
+            Self::unavailable(true)
         } else {
             Self::call(
                 player,
+                "onAolaLineupRead",
                 "aolaLineupRead",
                 vec![Flash::String(wait.token.clone())],
             )
@@ -271,6 +359,7 @@ impl Lineups {
         if now < wait.deadline && same && game["stage"] == "saving" {
             return;
         }
+        self.track_owner(&game);
         let wait = self.pending.take().unwrap();
         if !same || game["stage"] != "ready" || game["current"]["ownerPlayerId"] != wait.owner {
             self.fail(
@@ -299,13 +388,14 @@ impl Lineups {
         let library = self.library.clone();
         let dir = self.root.clone();
         self.writer = Some(thread::spawn(move || {
-            write(&dir, &preset)?;
+            let path = write(&dir, &preset)?;
+            let name = preset.name.clone();
             library
                 .lock()
                 .unwrap()
                 .plans
-                .insert((preset.owner_player_id, preset.name.clone()), preset);
-            Ok(())
+                .insert((preset.owner_player_id, preset.name.clone()), StoredPlan { preset, path });
+            Ok(format!("已保存方案「{name}」"))
         }));
     }
     fn capture(
@@ -317,6 +407,7 @@ impl Lineups {
         let token = format!("{prefix}-{}", self.next_token);
         let result = Self::call(
             player,
+            "onAolaLineupCapture",
             "aolaLineupCapture",
             vec![Flash::String(token.clone())],
         );
@@ -336,29 +427,41 @@ impl Lineups {
     ) -> Option<Result<Value, String>> {
         if !matches!(
             name,
-            "lineups.read" | "lineups.refresh" | "lineups.save" | "lineups.restore"
+            "lineups.read"
+                | "lineups.refresh"
+                | "lineups.save"
+                | "lineups.restore"
+                | "lineups.favorite"
+                | "lineups.delete"
         ) {
             return None;
         }
         let game = if in_battle {
-            Self::unavailable()
+            Self::unavailable(true)
         } else {
-            Self::call(player, "aolaLineupRead", vec![])
+            Self::call(player, "onAolaLineupRead", "aolaLineupRead", vec![])
         };
-        let state = self.snapshot(game);
+        self.track_owner(&game);
+        let state = self.snapshot(game.clone());
         if name == "lineups.read" {
             return Some(Ok(state));
         }
         Some((|| {
+            if name == "lineups.refresh" {
+                if in_battle || state["stage"] == "unavailable" || self.pending.is_some() || self.writer.is_some() {
+                    return Err("当前未就绪或有阵容任务正在执行".into());
+                }
+                self.message.clear();
+                self.failed = false;
+                let (_, latest) = self.capture(player, "read")?;
+                self.track_owner(&latest);
+                return Ok(self.snapshot(latest));
+            }
             if state["canSave"] != true {
                 return Err("当前背包未就绪或有阵容任务正在执行".into());
             }
             self.message.clear();
             self.failed = false;
-            if name == "lineups.refresh" {
-                let (_, latest) = self.capture(player, "read")?;
-                return Ok(self.snapshot(latest));
-            }
             let label = payload["name"].as_str().ok_or("请输入方案名称")?;
             validate_name(label)?;
             let owner = state["current"]["ownerPlayerId"]
@@ -367,6 +470,42 @@ impl Lineups {
                 .filter(|id| *id > 0)
                 .ok_or("无法识别背包所属角色")?;
             let key = (owner, label.to_owned());
+            if name == "lineups.favorite" {
+                let enabled = payload["enabled"].as_bool().ok_or("收藏状态无效")?;
+                let mut lib = self.library.lock().unwrap();
+                if !lib.plans.contains_key(&key) {
+                    return Err("本角色没有这个阵容方案".into());
+                }
+                let mut next = lib.favorites.clone();
+                if enabled {
+                    next.entry(owner).or_default().insert(label.to_owned());
+                } else if let Some(set) = next.get_mut(&owner) {
+                    set.remove(label);
+                    if set.is_empty() {
+                        next.remove(&owner);
+                    }
+                }
+                write_favorites(&self.root, &next)?;
+                lib.favorites = next;
+                drop(lib);
+                return Ok(self.snapshot(game));
+            }
+            if name == "lineups.delete" {
+                delete_plan(&self.root, owner, label)?;
+                let mut lib = self.library.lock().unwrap();
+                lib.plans.remove(&key);
+                if let Some(set) = lib.favorites.get_mut(&owner)
+                    && set.remove(label)
+                {
+                    if set.is_empty() {
+                        lib.favorites.remove(&owner);
+                    }
+                    let _ = write_favorites(&self.root, &lib.favorites);
+                }
+                drop(lib);
+                self.message = format!("已删除方案「{label}」");
+                return Ok(self.snapshot(game));
+            }
             if name == "lineups.save" {
                 if self.library.lock().unwrap().plans.contains_key(&key) {
                     return Err("当前角色已有同名方案，请另起名字".into());
@@ -393,14 +532,16 @@ impl Lineups {
                 return Err("本次游戏未提供此项操作".into());
             }
             let lib = self.library.lock().unwrap();
-            let plan = lib.plans.get(&key).ok_or("本角色没有这个阵容方案")?;
-            let dto = serde_json::to_string(plan).map_err(|e| e.to_string())?;
+            let stored = lib.plans.get(&key).ok_or("本角色没有这个阵容方案")?;
+            let dto = serde_json::to_string(&stored.preset).map_err(|e| e.to_string())?;
             drop(lib);
             let feedback = Self::call(
                 player,
+                "onAolaLineupRestore",
                 "aolaLineupRestore",
                 vec![Flash::String(dto), Flash::String(section.into())],
             );
+            self.track_owner(&feedback);
             Ok(self.snapshot(feedback))
         })())
     }
@@ -417,7 +558,7 @@ mod tests {
             chrono::Utc::now().timestamp_nanos_opt().unwrap()
         ));
         fs::create_dir(&dir).unwrap();
-        let mut plan:Preset=serde_json::from_value(json!({"schemaVersion":1,"name":"测试一","savedAt":"now","ownerPlayerId":77,
+        let mut plan: Preset = serde_json::from_value(json!({"schemaVersion":1,"name":"测试一","savedAt":"now","ownerPlayerId":77,
             "pets":[{"petId":2,"raceId":5336,"name":"甲","soulCards":null,"crystalKeys":[9,0],"soulArtifacts":[null,{"instanceId":7,"configId":11}]}]})).unwrap();
         write(&dir, &plan).unwrap();
         assert!(write(&dir, &plan).is_err());
@@ -426,7 +567,7 @@ mod tests {
         let loaded = load(&dir).unwrap();
         assert_eq!(loaded.len(), 2);
         assert!(
-            loaded[&(77, "测试一".into())].pets[0]
+            loaded[&(77, "测试一".into())].preset.pets[0]
                 .soul_artifacts
                 .as_ref()
                 .unwrap()[0]
@@ -436,5 +577,31 @@ mod tests {
         assert!(plan.validate().is_err());
         assert!(validate_name("../改名").is_err());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn lineup_favorites_and_delete_stay_isolated_from_presets() {
+        let root = std::env::temp_dir().join(format!(
+            "aola-lineup-fav-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        let dir = root.join("lineups");
+        fs::create_dir_all(&dir).unwrap();
+        let plan: Preset = serde_json::from_value(json!({
+            "schemaVersion": 1, "name": "塔王队", "savedAt": "2026-12-21T08:00:00Z", "ownerPlayerId": 77,
+            "pets": [{"petId": 2, "raceId": 5336, "name": "波旬", "soulCards": [1,0,0,0,0], "crystalKeys": [3,4], "soulArtifacts": [null, null]}]
+        })).unwrap();
+        write(&dir, &plan).unwrap();
+        let mut favs = Favorites::new();
+        favs.entry(77).or_default().insert("塔王队".into());
+        write_favorites(&dir, &favs).unwrap();
+        assert!(load_favorites(&dir)[&77].contains("塔王队"));
+        // Favorites file lives outside lineups/ and never breaks preset loading.
+        assert_eq!(load(&dir).unwrap().len(), 1);
+        delete_plan(&dir, 77, "塔王队").unwrap();
+        assert!(load(&dir).unwrap().is_empty());
+        assert!(delete_plan(&dir, 77, "塔王队").is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 }

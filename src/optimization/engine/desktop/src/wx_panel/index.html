@@ -78,6 +78,16 @@ details>summary{color:var(--blue);font-size:13px;font-weight:600}
 .btn.danger:not(:disabled):hover{background:#952635}
 .btn[aria-pressed=true]:not(.danger){background:var(--wash);border-color:var(--blue);color:var(--blue)}
 .messages-pane{display:grid;gap:14px}
+#messages-capture .packet-card{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:360px}
+#messages-capture .packet-card .table-scroll{flex:1;min-height:180px;max-height:none}
+#messages-send .workshop-card{display:flex;flex-direction:column;min-height:calc(100vh - 92px)}
+label.workshop-field{display:flex;flex-direction:column;flex:1;min-height:0}
+#workshop-text{flex:1;min-height:220px}
+.inline-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);white-space:nowrap}
+.inline-field input{padding:4px 6px;min-height:32px}
+#workshop-rounds{width:68px}
+#workshop-interval{width:76px}
+.other-actions{display:flex;flex-wrap:wrap;gap:8px}
 #navigation .nav-query{display:grid;grid-template-columns:minmax(0,1fr) 86px 86px;gap:8px;margin:12px 0}
 #nav-list{display:grid;margin:8px 0}
 .nav-item{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 0;border-top:1px solid var(--line)}
@@ -117,6 +127,43 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
 .rule-options label{display:inline-flex;align-items:center;gap:5px}
 .rule-options,.morph-entry-scroll{padding-top:8px}
 .morph-import-box{padding:10px 0;border-top:1px solid #e7ecf3}
+.lineup-bag-card{padding:12px 14px}
+.lineup-bag-card h2,.lineup-library-card h2{font-size:16px;margin:0}
+.lineup-slot-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;background:var(--wash);color:var(--blue);font-size:12px;font-weight:600}
+.lineup-strip{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px}
+.lineup-pill{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:#f7f9fc;font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lineup-pill b{color:var(--blue);font-weight:600;flex:none}
+.lineup-details{margin:4px 0 8px}
+.lineup-details summary{font-size:12px;font-weight:500}
+.lineup-details ol{margin:6px 0 0;padding-left:20px;font-size:12px}
+.lineup-details li{margin:4px 0}
+.lineup-details li p{margin:2px 0 0}
+.lineup-save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+.lineup-library-card{display:grid;gap:10px;padding:14px 16px}
+.lineup-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#lineup-search{flex:1 1 200px}
+#lineup-sort{width:108px;flex:none}
+.lineup-check{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);white-space:nowrap;flex:none}
+.lineup-action-bar{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:#f7f9fd}
+.lineup-selected-meta{display:grid;gap:2px;min-width:0}
+.lineup-selected-meta strong{font-size:14px;overflow-wrap:anywhere}
+.lineup-selected-meta span{font-size:12px;overflow-wrap:anywhere}
+.lineup-restore-buttons{gap:6px}
+.lineup-plan-list{display:grid;gap:0;max-height:460px;overflow-y:auto;border:1px solid var(--line);border-radius:7px;background:#fff;scrollbar-gutter:stable}
+.lineup-plan-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #edf1f7;cursor:pointer;position:relative}
+.lineup-plan-row:last-child{border-bottom:0}
+.lineup-plan-row:hover{background:#f5f8fd}
+.lineup-plan-row[aria-selected=true]{background:var(--wash)}
+.lineup-plan-row[aria-selected=true]::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--blue)}
+.lineup-plan-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.lineup-star{width:28px;height:28px;padding:0;border:0;border-radius:5px;background:transparent;color:#94a3b8;font-size:16px;line-height:1}
+.lineup-star:hover{background:#e8effa;color:var(--blue)}
+.lineup-star[aria-pressed=true]{color:#d97706}
+.lineup-plan-main{min-width:0;display:grid;gap:2px}
+.lineup-plan-title{font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+.lineup-plan-pets{font-size:12px;color:var(--sub);overflow-wrap:anywhere;line-height:1.35}
+.lineup-plan-time{font-size:11px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lineup-empty{padding:22px 14px;text-align:center;color:var(--sub);font-size:13px}
 @media(min-width:1000px){
   #overview{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 }
@@ -143,7 +190,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
 <aside class="rail">
 <h1>功能面板</h1>
 <nav aria-label="功能导航">
-<button data-tab="overview" aria-current="page">概览</button><button data-tab="morph">形态</button><button data-tab="navigation">导航</button><button data-tab="capture">资源</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button>
+<button data-tab="overview" aria-current="page">概览</button><button data-tab="morph">形态</button><button data-tab="navigation">导航</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button><button data-tab="other">其他</button>
 </nav>
 <div class="rail-footer"><button id="hide" class="hide-window" type="button" title="隐藏窗口后，可在游戏中按 F8 打开" disabled>隐藏窗口<kbd aria-hidden="true">F8</kbd></button></div>
 </aside>
@@ -157,21 +204,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     <dl><div><dt>游戏视口</dt><dd id="viewport">—</dd></div><div><dt>核心版本</dt><dd id="build">—</dd></div><div><dt>当前会话</dt><dd id="session">—</dd></div></dl>
   </article>
   <article class="card"><div class="row between"><h2>功能状态</h2><button class="btn small" id="refresh">刷新</button></div><dl id="capabilities"></dl></article>
-</section>
-<section id="capture" hidden>
-  <article class="card spaced">
-    <h2>面板采集</h2>
-    <div class="row"><button class="btn primary" id="record" aria-pressed="false" disabled>开始采集</button>
-      <button class="btn" id="capture-clear" disabled>清空列表</button>
-      <button class="btn" id="capture-copy" disabled>复制选中</button>
-      <button class="btn" id="capture-fill" disabled>填入打开游戏面板</button></div>
-    <p id="capture-state" class="hint" role="status"></p>
-    <div class="table-scroll"><table class="data-table" aria-label="面板采集记录">
-      <thead><tr><th scope="col" class="compact">时间</th><th scope="col">资源路径 (url)</th><th scope="col">类名 (cls)</th></tr></thead>
-      <tbody id="capture-rows"></tbody>
-    </table></div>
-    <p id="capture-empty" class="hint">暂无面板记录</p>
-  </article>
 </section>
 <section id="navigation" hidden>
   <article class="card">
@@ -207,7 +239,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     </div><div class="row" role="group" aria-label="查看内容">
       <button class="btn small" id="battle-attributes" aria-pressed="true">属性</button>
       <button class="btn small" id="battle-config" aria-pressed="false">配置</button>
-      <button class="btn small" id="battle-crit" aria-pressed="false">暴击统计</button></div></div>
+      <button class="btn small" id="battle-crit" aria-pressed="false">伤害估计</button></div></div>
     <div id="critical" hidden>
       <div class="row">
         <label><input type="checkbox" id="crit-enable"> 开启统计</label>
@@ -233,7 +265,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
       <option value="1.5">1.5× (1440×840 推荐)</option>
       <option value="1.75">1.75× (1680×980 大窗)</option>
     </select></label>
-    <p class="hint">拖动时保持 12:7，按住 Shift 可自由调整。全屏自动隐藏工具栏，按 F8 开关面板。</p>
     <p class="hint" id="window-scale-status" role="status"></p>
   </article>
   <article class="card"><h2>画面增强</h2>
@@ -250,7 +281,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
       <option value="anime4k-strong">Anime4K 强力</option>
     </select></label>
     <p class="hint" id="render-enhance-status" role="status"></p>
-    <p class="hint">EASU 仅作用于放大中的 Flash 位图，Spine 模型使用 Mipmap 和 4× 各向异性采样。呈现增强只处理最终画面。Anime4K 细化轮廓并加深暗线，强力档效果更明显。</p>
   </article>
   <article class="card"><h2>游戏主题</h2>
     <label class="field">控制栏外观<select id="theme-choice"></select></label>
@@ -258,25 +288,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     <p class="hint" id="theme-status" role="status"></p>
   </article>
   <article class="card">
-    <h2>游戏表现</h2><p class="hint">演出设置在下一次对应内容出现时生效。</p>
+    <h2>游戏表现</h2>
     <div id="setting-options"></div><p class="hint" id="setting-status" role="status"></p>
   </article>
   <article class="card"><h2>战斗背景</h2>
     <button id="background-choose" disabled>选择本地 JPEG</button> <button id="background-clear" disabled>恢复游戏背景</button>
     <p class="hint" id="background-status" role="status"></p>
   </article>
-  <article class="card"><h2>原生自动战斗</h2>
-    <label><input type="checkbox" id="native-auto" disabled> 使用游戏内的自动战斗</label>
-    <p class="hint" id="auto-status" role="status"></p>
-  </article>
 </section>
 <section id="messages" hidden>
   <div class="segmented" role="tablist" aria-label="消息">
     <button class="btn" id="messages-tab-capture" role="tab" aria-controls="messages-capture" aria-selected="true" data-message="capture">抓包</button>
     <button class="btn" id="messages-tab-send" role="tab" aria-controls="messages-send" aria-selected="false" data-message="send" tabindex="-1">发包</button>
+    <button class="btn" id="messages-tab-panels" role="tab" aria-controls="messages-panels" aria-selected="false" data-message="panels" tabindex="-1">面板</button>
   </div>
   <div id="messages-capture" class="messages-pane" role="tabpanel" aria-labelledby="messages-tab-capture">
-    <article class="card spaced">
+    <article class="card spaced packet-card">
       <div class="row"><button id="packet-intercept" class="btn primary" aria-pressed="false" disabled>开始拦截</button>
         <button id="packet-copy" class="btn" disabled>复制选中</button>
         <button id="packet-clear" class="btn" disabled>清空列表</button>
@@ -293,32 +320,95 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     </article>
   </div>
   <div id="messages-send" class="messages-pane" role="tabpanel" aria-labelledby="messages-tab-send" hidden>
-  <article class="card"><h2>消息发包脚本</h2>
-    <label class="field">文本序列<textarea id="workshop-text" rows="6" spellcheck="false" placeholder="#time = 0.5 | #wait"></textarea></label>
+  <article class="card workshop-card"><h2>消息发包脚本</h2>
+    <label class="field workshop-field">文本序列<textarea id="workshop-text" rows="6" spellcheck="false" placeholder="#time = 0.5 | #wait"></textarea></label>
     <p class="hint">用 | 分隔指令。#send 发送消息，#time 等待指定秒数，#wait 等待战斗结束。</p>
-    <div class="row"><button class="btn primary" id="workshop-run" disabled>发送执行</button><button class="btn" id="workshop-validate" disabled>仅校验</button><button class="btn" id="workshop-stop" hidden>停止</button></div>
+    <div class="row">
+      <label class="inline-field">轮数<input id="workshop-rounds" type="number" min="1" max="10000" step="1" value="1" aria-label="发送轮数"></label>
+      <label class="inline-field">每轮间隔(秒)<input id="workshop-interval" type="number" min="0" step="0.1" value="0" aria-label="每轮间隔"></label>
+      <button class="btn primary" id="workshop-run" disabled>发送执行</button><button class="btn" id="workshop-validate" disabled>仅校验</button><button class="btn" id="workshop-stop" hidden>停止</button>
+    </div>
     <p class="hint" role="status" id="workshop-status"></p><ol id="workshop-steps"></ol>
     <div id="own-bag-action" hidden><button class="btn" id="own-bag-read">在游戏中读取自己的背包</button>
     <p class="hint" id="own-bag-status" role="status"></p></div>
   </article>
-  <article class="card"><h2>打开游戏面板</h2><div id="game-panels" class="row"></div>
+  </div>
+  <div id="messages-panels" class="messages-pane" role="tabpanel" aria-labelledby="messages-tab-panels" hidden>
+  <article class="card"><h2>打开游戏面板</h2>
     <div class="filters"><label class="field">资源路径 (url)<input id="game-panel-url" maxlength="768"></label>
       <label class="field">类名 (cls)<input id="game-panel-cls" maxlength="192"></label></div>
     <button id="game-panel-open" class="btn" disabled>打开面板</button>
     <p class="hint" id="game-panel-status" role="status"></p>
   </article>
+  <article class="card spaced">
+    <h2>面板采集</h2>
+    <div class="row"><button class="btn primary" id="record" aria-pressed="false" disabled>开始采集</button>
+      <button class="btn" id="capture-clear" disabled>清空列表</button>
+      <button class="btn" id="capture-copy" disabled>复制选中</button>
+      <button class="btn" id="capture-fill" disabled>填入打开游戏面板</button></div>
+    <p id="capture-state" class="hint" role="status"></p>
+    <div class="table-scroll"><table class="data-table" aria-label="面板采集记录">
+      <thead><tr><th scope="col" class="compact">时间</th><th scope="col">资源路径 (url)</th><th scope="col">类名 (cls)</th></tr></thead>
+      <tbody id="capture-rows"></tbody>
+    </table></div>
+    <p id="capture-empty" class="hint">暂无面板记录</p>
+  </article>
   </div>
 </section>
 <section id="lineups" hidden>
-  <article class="card"><div class="row between"><h2>当前背包</h2><button id="lineup-read" class="btn">重新读取</button></div>
-    <ol id="lineup-pets"></ol><p id="lineup-status" class="hint" role="status"></p>
-    <label class="field">方案名称<input id="lineup-name" maxlength="64"></label>
-    <button class="btn controls" id="lineup-save" disabled>保存当前阵容</button>
+  <article class="card lineup-bag-card">
+    <div class="row between">
+      <div class="row"><h2>当前背包</h2><span id="lineup-slot-badge" class="lineup-slot-badge" hidden></span><span id="lineup-status" class="hint" role="status"></span></div>
+      <button id="lineup-read" class="btn small">重新读取</button>
+    </div>
+    <div id="lineup-pets-strip" class="lineup-strip"></div>
+    <details id="lineup-bag-details" class="lineup-details">
+      <summary>展开当前背包详细配置（魂卡 / 魂器 / 晶钥）</summary>
+      <ol id="lineup-pets"></ol>
+    </details>
+    <div class="lineup-save-row">
+      <input id="lineup-name" maxlength="64" placeholder="输入方案名称，如：塔王-波旬队" aria-label="方案名称">
+      <button class="btn primary" id="lineup-save" disabled>保存当前阵容</button>
+    </div>
   </article>
-  <article class="card"><h2>恢复方案</h2>
-    <div class="filters"><label class="field">已保存的方案<select id="lineup-plans"></select></label>
-    <label class="field">恢复项目<select id="lineup-section"></select></label></div>
-    <button class="btn" id="lineup-restore" disabled>恢复选中项目</button>
+  <article class="card lineup-library-card">
+    <div class="row between">
+      <h2>已保存方案</h2>
+      <span id="lineup-count" class="muted"></span>
+    </div>
+    <div class="lineup-toolbar">
+      <input id="lineup-search" type="search" maxlength="64" placeholder="搜索方案名、亚比名称或 ID（空格分多词）" aria-label="搜索已保存方案">
+      <select id="lineup-sort" aria-label="排序方式">
+        <option value="recent">最近保存</option>
+        <option value="name-asc">名称 A-Z</option>
+        <option value="name-desc">名称 Z-A</option>
+      </select>
+      <label class="lineup-check"><input type="checkbox" id="lineup-only-fav"> 仅收藏</label>
+      <button id="lineup-clear-filter" class="btn small" hidden>重置</button>
+    </div>
+    <div id="lineup-action-bar" class="lineup-action-bar">
+      <div class="lineup-selected-meta">
+        <strong id="lineup-selected-name">未选择方案</strong>
+        <span id="lineup-selected-pets" class="muted">在下方搜索并点击一套阵容即可恢复</span>
+      </div>
+      <div class="row lineup-restore-buttons">
+        <button class="btn primary small" data-restore-section="order" disabled>恢复顺序</button>
+        <button class="btn small" data-restore-section="cards" disabled>恢复魂卡</button>
+        <button class="btn small" data-restore-section="artifacts" disabled>恢复魂器</button>
+        <button class="btn small" data-restore-section="keys" disabled>恢复晶钥</button>
+        <button class="btn small" id="lineup-delete" disabled>删除</button>
+        <button class="btn danger small" id="lineup-delete-confirm" hidden>确认删除</button>
+        <button class="btn small" id="lineup-delete-cancel" hidden>取消</button>
+      </div>
+    </div>
+    <div id="lineup-plan-list" class="lineup-plan-list" role="listbox" aria-label="已保存阵容列表"></div>
+    <div id="lineup-pager" class="row between" hidden>
+      <span id="lineup-page-info" class="muted"></span>
+      <div class="row">
+        <button id="lineup-prev" class="btn small">上一页</button>
+        <button id="lineup-next" class="btn small">下一页</button>
+      </div>
+    </div>
   </article>
 </section>
 <section id="morph" hidden>
@@ -366,6 +456,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
       <label class="field">目标序号（海报）<input id="m-spskiId" list="morph-poster-options" maxlength="96" placeholder="6045 或 aoqi:7600" disabled></label>
       <button id="morph-add" class="btn" disabled>加入列表</button>
     </div></div>
+  </article>
+</section>
+<section id="other" hidden>
+  <article class="card spaced">
+    <h2>其他</h2>
+    <div id="other-actions" class="other-actions"></div>
+    <p class="hint" id="other-status" role="status"></p>
   </article>
 </section>
 </main>
@@ -417,7 +514,7 @@ window.wxReceive = msg => {
   if(msg.kind==="event") {
     if(msg.event==="session.changed") {
       ++sessionVersion; ++epoch; ++morphRequest;
-      resetCapture(); resetPackets(); resetBattle(); resetAuto(); resetWorkshop(); resetGameTools();
+      resetCapture(); resetPackets(); resetBattle(); resetWorkshop(); resetGameTools();
       if (busy) refreshAgain=true; else void refresh();
     }
     return;
@@ -539,32 +636,161 @@ $("own-bag-read").onclick=operation(async()=>{
   } finally {if(!ownBagPending) $("own-bag-read").disabled=false;}
 });
 let lineupQuery=0, lineupState=null, lineupWriting=false;
-const lineupSections={order:"背包顺序",cards:"魂卡",artifacts:"魂器",keys:"晶钥"};
+let lineupSelected="", lineupPage=0, lineupConfirmDelete=false, lineupPendingSelect="", renderedLineupPlans="";
+const LINEUP_PAGE_SIZE=30;
 function resetGameTools() {
   ++lineupQuery; ++themeQuery; lineupWriting=false; lineupState=null; themeEditing=false;
+  lineupSelected=""; lineupPage=0; lineupConfirmDelete=false; lineupPendingSelect=""; renderedLineupPlans="";
   clearOwnBagAction();
   $("game-panel-status").textContent=""; $("theme-status").textContent="";
   $("game-panel-url").value=""; $("game-panel-cls").value="";
   gamePanelEntries=[]; gamePanelsLoaded=false; updateGamePanelOpen();
-  $("game-panels").replaceChildren(); delete $("game-panels").dataset.items;
-  $("lineup-name").value=""; showLineup(null);
+  $("lineup-name").value=""; $("lineup-search").value=""; $("lineup-only-fav").checked=false;
+  $("lineup-sort").value="recent"; $("lineup-bag-details").open=false;
+  showLineup(null);
 }
-function selectOptions(id, entries) {
-  const el=$(id), selected=el.value;
-  const signature=JSON.stringify(entries);
-  if(el.dataset.items===signature) return;
-  el.dataset.items=signature; el.replaceChildren(...entries.map(([value,title])=>new Option(title,value)));
-  if(entries.some(([value])=>value===selected)) el.value=selected;
+function lineupItems(state) {
+  if(Array.isArray(state?.planItems)) return state.planItems;
+  return (state?.plans || []).map(name=>({name,savedAt:"",favorite:false,pets:[],hasCards:true,hasArtifacts:true,hasKeys:true}));
+}
+function formatSavedAt(raw) {
+  if(!raw) return "";
+  const d=new Date(raw);
+  if(Number.isNaN(d.getTime())) return "";
+  const pad=n=>String(n).padStart(2,"0");
+  return `${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function shortPetName(pet) {
+  const full=String(pet?.name || "").trim();
+  if(!full) return "亚比 "+(pet?.raceId || pet?.petId || "?");
+  const dash=full.lastIndexOf("-");
+  return dash>0 && dash<full.length-1 ? full.slice(dash+1) : full;
+}
+function filteredLineupPlans(items) {
+  const onlyFav=$("lineup-only-fav").checked;
+  const tokens=$("lineup-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const sort=$("lineup-sort").value;
+  const list=items.filter(item=>{
+    if(onlyFav && !item.favorite) return false;
+    if(!tokens.length) return true;
+    const hay=[item.name,...(item.pets||[]).flatMap(p=>[p.name||"",String(p.raceId||""),String(p.petId||"")])].join(" ").toLowerCase();
+    return tokens.every(t=>hay.includes(t));
+  });
+  return list.sort((a,b)=>{
+    if(Boolean(a.favorite)!==Boolean(b.favorite)) return a.favorite ? -1 : 1;
+    if(sort==="name-asc") return a.name.localeCompare(b.name,"zh-CN");
+    if(sort==="name-desc") return b.name.localeCompare(a.name,"zh-CN");
+    const ta=Date.parse(a.savedAt || "") || 0, tb=Date.parse(b.savedAt || "") || 0;
+    if(ta!==tb) return tb-ta;
+    return a.name.localeCompare(b.name,"zh-CN");
+  });
 }
 function lineupButtons() {
   const busy=lineupWriting || ["loading","saving","restoring"].includes(lineupState?.stage);
-  setButton("lineup-read",!busy && cap("lineups.refresh") && Boolean(lineupState?.current));
+  const sections=Array.isArray(lineupState?.sections) ? lineupState.sections : [];
+  const items=lineupItems(lineupState);
+  const chosen=items.find(item=>item.name===lineupSelected) || null;
+  setButton("lineup-read",!busy && cap("lineups.refresh") && Boolean(lineupState && lineupState.stage!=="unavailable"));
   setButton("lineup-save",!busy && cap("lineups.save") && lineupState?.canSave===true && $("lineup-name").value.trim().length>0);
-  setButton("lineup-restore",!busy && cap("lineups.restore") && Boolean($("lineup-plans").value && $("lineup-section").value));
+  const canRestore=!busy && cap("lineups.restore") && Boolean(chosen);
+  document.querySelectorAll("[data-restore-section]").forEach(btn=>{
+    const sec=btn.dataset.restoreSection;
+    btn.disabled=!canRestore || !sections.includes(sec);
+  });
+  const canDelete=!busy && cap("lineups.delete") && lineupState?.canSave===true && Boolean(chosen);
+  $("lineup-delete").hidden=lineupConfirmDelete;
+  $("lineup-delete").disabled=!canDelete;
+  $("lineup-delete-confirm").hidden=!lineupConfirmDelete;
+  $("lineup-delete-confirm").disabled=!canDelete;
+  $("lineup-delete-cancel").hidden=!lineupConfirmDelete;
+  $("lineup-delete-cancel").disabled=busy;
+  document.querySelectorAll(".lineup-star").forEach(btn=>{
+    btn.disabled=busy || !cap("lineups.favorite") || lineupState?.canSave!==true;
+  });
+}
+function renderLineupPlans() {
+  const items=lineupItems(lineupState);
+  if(lineupPendingSelect && items.some(item=>item.name===lineupPendingSelect)) {
+    lineupSelected=lineupPendingSelect;
+    lineupPendingSelect="";
+  }
+  if(lineupSelected && !items.some(item=>item.name===lineupSelected)) {
+    lineupSelected=""; lineupConfirmDelete=false;
+  }
+  const filtered=filteredLineupPlans(items);
+  if(!lineupSelected && filtered.length) lineupSelected=filtered[0].name;
+  const hasFilter=$("lineup-search").value.trim().length>0 || $("lineup-only-fav").checked;
+  $("lineup-clear-filter").hidden=!hasFilter;
+  $("lineup-count").textContent=items.length
+    ? (hasFilter ? `共 ${items.length} 套 · 匹配 ${filtered.length} 套` : `共 ${items.length} 套`)
+    : "暂无方案";
+  const chosen=items.find(item=>item.name===lineupSelected) || null;
+  $("lineup-selected-name").textContent=chosen ? (chosen.favorite ? "★ " : "")+chosen.name : "未选择方案";
+  $("lineup-selected-pets").textContent=chosen
+    ? ((chosen.pets||[]).map((p,idx)=>`${idx+1}. ${p.name || ("亚比 "+p.raceId)}`).join(" / ") || "已选中方案")
+    : (items.length ? "点击下方列表中的方案即可恢复" : "打开背包并输入名称即可保存第一套方案");
+  const pages=Math.max(1,Math.ceil(filtered.length/LINEUP_PAGE_SIZE));
+  lineupPage=Math.min(lineupPage,pages-1);
+  const start=lineupPage*LINEUP_PAGE_SIZE;
+  const pageItems=filtered.slice(start,start+LINEUP_PAGE_SIZE);
+  $("lineup-pager").hidden=filtered.length<=LINEUP_PAGE_SIZE;
+  $("lineup-page-info").textContent=`第 ${lineupPage+1} / ${pages} 页`;
+  $("lineup-prev").disabled=lineupPage<=0;
+  $("lineup-next").disabled=lineupPage+1>=pages;
+  const sig=JSON.stringify([pageItems,lineupSelected,items.length,hasFilter]);
+  if(sig!==renderedLineupPlans) {
+    renderedLineupPlans=sig;
+    const list=$("lineup-plan-list");
+    if(!pageItems.length) {
+      const empty=document.createElement("div"); empty.className="lineup-empty";
+      empty.textContent=items.length ? "没有匹配的阵容，试试调整搜索词或取消「仅收藏」" : "当前角色还没有保存阵容";
+      list.replaceChildren(empty);
+    } else {
+      list.replaceChildren(...pageItems.map(item=>{
+        const row=document.createElement("div");
+        row.className="lineup-plan-row";
+        row.setAttribute("role","option");
+        row.tabIndex=0;
+        row.dataset.planName=item.name;
+        row.setAttribute("aria-selected",String(item.name===lineupSelected));
+        const star=document.createElement("button");
+        star.type="button"; star.className="lineup-star";
+        star.textContent=item.favorite ? "★" : "☆";
+        star.setAttribute("aria-pressed",String(Boolean(item.favorite)));
+        star.setAttribute("aria-label",(item.favorite?"取消收藏":"收藏")+item.name);
+        const toggleStar=operation(()=>changeLineup("favorite",{name:item.name,enabled:!item.favorite}));
+        star.onclick=e=>{ e.stopPropagation(); toggleStar(); };
+        const main=document.createElement("div"); main.className="lineup-plan-main";
+        const title=document.createElement("div"); title.className="lineup-plan-title"; title.textContent=item.name;
+        const pets=document.createElement("div"); pets.className="lineup-plan-pets";
+        pets.textContent=(item.pets||[]).map(p=>shortPetName(p)).join(" · ") || "无亚比摘要";
+        pets.title=(item.pets||[]).map((p,idx)=>`${idx+1}. ${p.name || ("亚比 "+p.raceId)} (个体 ${p.petId})`).join("\n");
+        main.append(title,pets);
+        const time=document.createElement("span"); time.className="lineup-plan-time";
+        time.textContent=formatSavedAt(item.savedAt);
+        row.append(star,main,time);
+        const select=()=>{
+          if(lineupSelected!==item.name) { lineupSelected=item.name; lineupConfirmDelete=false; renderLineupPlans(); }
+        };
+        row.onclick=select;
+        row.onkeydown=e=>{ if(e.key==="Enter" || e.key===" ") { e.preventDefault(); select(); } };
+        return row;
+      }));
+    }
+  }
+  lineupButtons();
 }
 function showLineup(state) {
   lineupState=state;
   const pets=state?.current?.pets || [];
+  $("lineup-pets-strip").replaceChildren(...pets.map((pet,idx)=>{
+    const pill=document.createElement("span"); pill.className="lineup-pill";
+    const num=document.createElement("b"); num.textContent=(idx+1)+".";
+    pill.append(num,document.createTextNode(shortPetName(pet)));
+    pill.title=(pet.name || "亚比 "+pet.raceId)+" · 个体 "+pet.petId;
+    return pill;
+  }));
+  $("lineup-bag-details").hidden=!pets.length;
   $("lineup-pets").replaceChildren(...pets.map(pet=>{
     const row=document.createElement("li"); row.textContent=(pet.name || "亚比 "+pet.raceId)+" · 个体 "+pet.petId;
     const fields=[["魂卡",pet.soulCards],["魂器",pet.soulArtifacts],["晶钥",pet.crystalKeys]];
@@ -574,15 +800,22 @@ function showLineup(state) {
       return label+" "+(slots.map(slot=>slot?.configId ? slot.configId+"（个体 "+slot.instanceId+"）" : slot || "空").join(" / ") || "空");
     }).join("　"); row.append(detail); return row;
   }));
-  selectOptions("lineup-plans",(state?.plans || []).map(name=>[name,name]));
-  selectOptions("lineup-section",(state?.sections || []).filter(key=>Object.hasOwn(lineupSections,key)).map(key=>[key,lineupSections[key]]));
-  $("lineup-status").textContent=state?.message || (pets.length ? "当前背包共 "+pets.length+" 只亚比" : "请在游戏中打开背包");
-  lineupButtons();
+  const slot=state?.activeSlot;
+  if(slot && (slot.slot>0 || slot.name)) {
+    $("lineup-slot-badge").textContent=(slot.slot>0 ? `背包 ${slot.slot}` : "当前位置")+(slot.name ? ` · ${slot.name}` : "");
+    $("lineup-slot-badge").hidden=false;
+  } else {
+    $("lineup-slot-badge").textContent="";
+    $("lineup-slot-badge").hidden=true;
+  }
+  $("lineup-status").textContent=state?.message || (pets.length ? "当前默认背包共 "+pets.length+" 只亚比" : "战外登录游戏后即可读取与更换阵容");
+  renderLineupPlans();
 }
 async function readLineup() {
   if(lineupWriting) return;
   if(!cap("lineups.read")){showLineup(null);return;}
-  const id=++lineupQuery,version=sessionVersion,state=await command("lineups.read");
+  const id=++lineupQuery,version=sessionVersion;
+  const state=await command("lineups.read");
   if(id===lineupQuery && version===sessionVersion) showLineup(state);
 }
 async function changeLineup(action,payload) {
@@ -596,22 +829,90 @@ async function changeLineup(action,payload) {
 }
 $("lineup-read").onclick=operation(()=>changeLineup("refresh",{}));
 $("lineup-name").oninput=lineupButtons;
-$("lineup-save").onclick=operation(()=>changeLineup("save",{name:$("lineup-name").value.trim()}));
-$("lineup-restore").onclick=operation(()=>changeLineup("restore",{name:$("lineup-plans").value,section:$("lineup-section").value}));
+$("lineup-name").onkeydown=e=>{
+  if(e.key==="Enter" && !$("lineup-save").disabled) { e.preventDefault(); $("lineup-save").click(); }
+};
+$("lineup-save").onclick=operation(async()=>{
+  const name=$("lineup-name").value.trim();
+  lineupPendingSelect=name;
+  await changeLineup("save",{name});
+  if(lineupState?.stage!=="failed") $("lineup-name").value="";
+});
+$("lineup-search").oninput=()=>{lineupPage=0;lineupConfirmDelete=false;renderLineupPlans();};
+$("lineup-sort").onchange=()=>{lineupPage=0;renderLineupPlans();};
+$("lineup-only-fav").onchange=()=>{lineupPage=0;renderLineupPlans();};
+$("lineup-clear-filter").onclick=()=>{
+  $("lineup-search").value=""; $("lineup-only-fav").checked=false; lineupPage=0; renderLineupPlans();
+};
+$("lineup-prev").onclick=()=>{if(lineupPage>0){lineupPage--;renderLineupPlans();}};
+$("lineup-next").onclick=()=>{lineupPage++;renderLineupPlans();};
+document.querySelectorAll("[data-restore-section]").forEach(btn=>{
+  btn.onclick=operation(()=>{
+    if(!lineupSelected) return;
+    lineupConfirmDelete=false;
+    return changeLineup("restore",{name:lineupSelected,section:btn.dataset.restoreSection});
+  });
+});
+$("lineup-delete").onclick=()=>{if(lineupSelected){lineupConfirmDelete=true;lineupButtons();}};
+$("lineup-delete-cancel").onclick=()=>{lineupConfirmDelete=false;lineupButtons();};
+$("lineup-delete-confirm").onclick=operation(async()=>{
+  if(!lineupSelected) return;
+  const target=lineupSelected;
+  lineupConfirmDelete=false;
+  await changeLineup("delete",{name:target});
+});
 function workshopTextButtons() {
   const text=$("workshop-text"), editable=!text.disabled && text.value.length>0;
   setButton("packet-clear-text",editable);
   setButton("workshop-run",editable && cap("workshop.start"),snapshot?.capabilities?.["workshop.start"]?.reason);
   setButton("workshop-validate",editable && cap("workshop.validate"));
 }
+const otherQuickCommands = ["幻雷","双刃","巨化","速攻","欺凌","禁言","缴械","决斗","破晓","反制"];
+let otherPollTimer=0;
+function updateOtherButtons() {
+  const enabled=!workshopBusy && workshopState!=="running" && cap("workshop.start");
+  const reason=enabled ? "" : workshopState==="running" ? "有脚本正在执行" : snapshot?.capabilities?.["workshop.start"]?.reason || "";
+  for(const btn of $("other-actions").querySelectorAll("button")) {
+    btn.disabled=!enabled; btn.title=reason;
+  }
+}
+async function runOtherCommand(index, label) {
+  if(workshopBusy || workshopState==="running" || !cap("workshop.start")) return;
+  const version=++workshopVersion;
+  const text=`#send={"id":42,"param":{"i":${index}},"cmd":"PMMLevelSystem_cs"}|`;
+  clearTimeout(otherPollTimer);
+  $("other-status").textContent="正在发送 · "+label;
+  workshopBusy=true; workshopButtons();
+  try {
+    const result=await command("workshop.start",{text});
+    if(version!==workshopVersion) return;
+    showWorkshopStatus(result);
+    $("other-status").textContent="已发送 · "+label;
+    if(result.state==="running") otherPollTimer=setTimeout(()=>void readWorkshopStatus(),220);
+  } catch(e) {
+    if(version===workshopVersion) $("other-status").textContent=e.message;
+  } finally {
+    if(version===workshopVersion){workshopBusy=false; workshopButtons();}
+  }
+}
+$("other-actions").replaceChildren(...otherQuickCommands.map((label,index)=>{
+  const btn=document.createElement("button");
+  btn.type="button"; btn.className="btn small"; btn.textContent=label;
+  btn.dataset.quickIndex=String(index); btn.disabled=true;
+  btn.onclick=operation(()=>runOtherCommand(index,label));
+  return btn;
+}));
 function workshopButtons() {
   const running=workshopState==="running", locked=workshopBusy || running;
   if($("workshop-text").disabled!==locked) {
     $("workshop-text").disabled=locked;
     updatePacketControls();
   } else workshopTextButtons();
+  $("workshop-rounds").disabled=locked;
+  $("workshop-interval").disabled=locked;
   $("workshop-stop").hidden=!running;
   setButton("workshop-stop",running && !workshopBusy && cap("workshop.stop"));
+  updateOtherButtons();
 }
 function renderWorkshopSteps(steps) {
   const signature=JSON.stringify(steps);
@@ -629,31 +930,43 @@ function renderWorkshopSteps(steps) {
 function showWorkshopStatus(status) {
   workshopState=status.state;
   const labels={running:"正在执行",finished:"执行完成",stopped:"已停止",failed:"执行失败"};
-  const waiting={delay:"等待延时",battle:"等待战斗结束"};
+  const waiting={delay:"等待延时",battle:"等待战斗结束",round:"等待下一轮"};
   $("workshop-status").textContent=[waiting[status.waiting] || labels[status.state],
+    status.rounds>1 && status.round ? "第 "+status.round+"/"+status.rounds+" 轮" : "",
     status.state==="running" && status.step ? "第 "+status.step+" 步" : "",
     status.sent ? "已发送 "+status.sent+" 条" : "",status.reason].filter(Boolean).join(" · ");
   renderWorkshopSteps(status.results || []);
   workshopButtons();
 }
 function resetWorkshop() {
-  ++workshopVersion; workshopBusy=false;
+  ++workshopVersion; workshopBusy=false; clearTimeout(otherPollTimer);
+  $("other-status").textContent="";
   showWorkshopStatus({state:"idle",results:[]});
+}
+function workshopSchedule() {
+  const roundsRaw=$("workshop-rounds").value.trim(), intervalRaw=$("workshop-interval").value.trim();
+  const rounds=roundsRaw==="" ? 1 : Number(roundsRaw);
+  const roundInterval=intervalRaw==="" ? 0 : Number(intervalRaw);
+  if(!Number.isInteger(rounds) || rounds<1 || rounds>10000) throw new Error("发送轮数须为 1 到 10000 的整数。");
+  if(!Number.isFinite(roundInterval) || roundInterval<0) throw new Error("每轮间隔须为不小于 0 的数字。");
+  return {rounds,roundInterval};
 }
 async function changeWorkshop(action) {
   if(workshopBusy) return;
   const version=++workshopVersion, text=$("workshop-text").value;
+  const schedule=action==="stop" ? null : workshopSchedule();
   if(action!=="stop") {
     clearOwnBagAction(); renderWorkshopSteps([]); $("workshop-status").textContent="";
   }
   workshopBusy=true; workshopButtons();
   try {
-    const result=await command("workshop."+action,action==="stop" ? {} : {text});
+    const result=await command("workshop."+action,action==="stop" ? {} : {text,...schedule});
     if(version!==workshopVersion) return;
     if(action!=="validate") {
       showWorkshopStatus(result);
     } else {
-      $("workshop-status").textContent="校验通过";
+      $("workshop-status").textContent=schedule.rounds>1 ?
+        `校验通过 · 共 ${schedule.rounds} 轮，每轮间隔 ${schedule.roundInterval} 秒` : "校验通过";
       renderWorkshopSteps(result.steps);
       if(result.canReadOwnBag && cap("workshop.readOwnBag")) {
         ownBagText=text; $("own-bag-action").hidden=false; $("own-bag-read").disabled=false;
@@ -702,35 +1015,25 @@ async function openGamePanel(payload) {
 }
 $("game-panel-open").onclick=operation(()=>openGamePanel(enteredGamePanel()));
 for(const id of ["game-panel-url","game-panel-cls"]) $(id).oninput=updateGamePanelOpen;
-async function readGamePanels() {
+async function readOwnBagPending() {
   const version=sessionVersion;
   if(ownBagPending && cap("lineups.read")){
     const text=ownBagText, result=await command("lineups.read");
     if(version===sessionVersion && text===ownBagText) showOwnBagRead(ownBagCapture && result.captureId!==ownBagCapture ?
       {stage:"unavailable",message:"本次背包读取已结束或切换"} : result);
   }
-  if(version!==sessionVersion) return;
+}
+async function readGamePanels() {
+  const version=sessionVersion;
   if(!cap("game.panels")){
-    gamePanelEntries=[]; gamePanelsLoaded=false; updateGamePanelOpen();
-    $("game-panels").replaceChildren(); delete $("game-panels").dataset.items; return;
+    gamePanelEntries=[]; gamePanelsLoaded=false; updateGamePanelOpen(); return;
   }
   if(!gamePanelsLoaded) {
     const {panels}=await command("game.panels");
     if(version!==sessionVersion) return;
     gamePanelEntries=panels; gamePanelsLoaded=true;
   }
-  const panels=gamePanelEntries;
   updateGamePanelOpen();
-  const container=$("game-panels");
-  const signature=JSON.stringify([cap("game.panel.open"),panels]);
-  if(signature===container.dataset.items) return;
-  container.dataset.items=signature;
-  container.replaceChildren(...panels.map(p=>{
-    const button=document.createElement("button"); button.className="btn"; button.textContent=p.name;
-    button.disabled=!cap("game.panel.open");
-    button.onclick=operation(()=>openGamePanel({id:p.id}));
-    return button;
-  }));
 }
 let settingFrameRate=false;
 function showFrameRate() {
@@ -822,28 +1125,7 @@ $("theme-apply").onclick=operation(async()=>{
   } finally {if(version===sessionVersion) $("theme-apply").disabled=!cap("theme.apply");}
 });
 let presentation=null, writingSetting=false, settingsQuery=0;
-let backgroundQuery=0, autoQuery=0, autoWriting=false;
-function resetAuto() {
-  ++autoQuery; autoWriting=false;
-  $("native-auto").checked=false; $("native-auto").disabled=true;
-  $("auto-status").textContent="等待战斗提供自动按钮";
-}
-function showAuto(result) {
-  const available=["ready","applied"].includes(result?.status);
-  $("native-auto").checked=result?.enabled===true;
-  $("native-auto").disabled=!available || autoWriting || !cap("battle.auto.set");
-  $("auto-status").textContent=available ? (result.enabled ? "自动战斗已开启" : "自动战斗已关闭") :
-    result?.status==="blocked" ? "本场战斗限制手动切换" : "等待战斗提供自动按钮";
-}
-$("native-auto").onchange=operation(async()=>{
-  const id=++autoQuery; autoWriting=true; $("native-auto").disabled=true;
-  try {
-    const result=await command("battle.auto.set",{enabled:$("native-auto").checked});
-    if(id===autoQuery){autoWriting=false; showAuto(result);}
-  } finally {
-    if(id===autoQuery && autoWriting){resetAuto(); await readSettings();}
-  }
-});
+let backgroundQuery=0;
 async function backgroundCommand(name) {
   const id=++backgroundQuery;
   if(name!=="read") {setButton("background-choose",false); setButton("background-clear",false);}
@@ -887,13 +1169,7 @@ function showSettings() {
   $("setting-status").textContent=status;
 }
 async function readSettings() {
-  const readAuto=async()=>{
-    if(autoWriting) return;
-    const id=++autoQuery, version=sessionVersion;
-    const result=cap("battle.auto.read") ? await command("battle.auto.read") : null;
-    if(id===autoQuery && version===sessionVersion) showAuto(result);
-  };
-  await Promise.all([readAuto(),cap("background.read") && backgroundCommand("read")]);
+  if (cap("background.read")) await backgroundCommand("read");
   if (!writingSetting && cap("settings.read")) {
     const id=++settingsQuery, result=await command("settings.read");
     if (id===settingsQuery) presentation=result;
@@ -1177,7 +1453,7 @@ async function readCapture() {
   }
   if(captureWriting) return;
   const query=++captureQuery, version=sessionVersion, data=await command("panel_capture.list");
-  if(query===captureQuery && version===sessionVersion && activeTab==="capture") renderCapture(data);
+  if(query===captureQuery && version===sessionVersion && activeTab==="messages" && activeMessageTab==="panels") renderCapture(data);
 }
 async function changeCapture(name,payload={}) {
   const version=sessionVersion;
@@ -1192,7 +1468,7 @@ async function changeCapture(name,payload={}) {
   } finally {
     if(version===sessionVersion) {
       captureWriting=false; updateCaptureControls();
-      if(activeTab==="capture") await readCapture();
+      if(activeTab==="messages" && activeMessageTab==="panels") await readCapture();
     }
   }
 }
@@ -1206,7 +1482,7 @@ $("capture-fill").onclick=()=>{
   $("game-panel-url").value=captureSelected.url;
   $("game-panel-cls").value=captureSelected.cls;
   $("game-panel-status").textContent="";
-  setMessageTab("send",false); activate("messages");
+  setMessageTab("panels",false); activate("messages");
   updateGamePanelOpen();
   $("game-panel-url").focus();
 };
@@ -1611,10 +1887,10 @@ async function refresh() {
     if(!await updateSession()) return;
     workshopButtons();
     void readWorkshopStatus();
-    if(activeTab==="capture") await readCapture();
-    else if(activeTab==="messages") {
+    if(activeTab==="messages") {
       if(activeMessageTab==="capture") await readPackets();
-      else await readGamePanels();
+      else if(activeMessageTab==="send") await readOwnBagPending();
+      else await Promise.all([readCapture(),readGamePanels()]);
     }
     else if(activeTab==="navigation" && !navReady) await readNavigation();
     else if(activeTab==="battle") await readBattle();
@@ -1638,11 +1914,17 @@ function setMessageTab(tab, refreshView=true) {
   });
   if(refreshView && activeTab==="messages"){++epoch; requestRefresh();}
 }
+const messageTabs=["capture","send","panels"];
 for(const button of document.querySelectorAll("[data-message]")){
   button.onclick=()=>setMessageTab(button.dataset.message);
   button.onkeydown=event=>{
-    const tab=({Home:"capture",End:"send",ArrowLeft:button.dataset.message==="send" ? "capture" : "send",
-      ArrowRight:button.dataset.message==="capture" ? "send" : "capture"})[event.key];
+    const current=messageTabs.indexOf(button.dataset.message);
+    const tab=({
+      Home:messageTabs[0],
+      End:messageTabs[messageTabs.length-1],
+      ArrowLeft:messageTabs[(current+messageTabs.length-1)%messageTabs.length],
+      ArrowRight:messageTabs[(current+1)%messageTabs.length]
+    })[event.key];
     if(!tab) return;
     event.preventDefault(); setMessageTab(tab); $("messages-tab-"+tab).focus();
   };
@@ -1667,7 +1949,7 @@ const timer=setInterval(()=>{
   if(Date.now()-lastInputAt<1500 && document.activeElement?.matches("input,textarea")) return;
   void refresh();
 },1000);
-window.addEventListener("pagehide",()=>{clearInterval(timer);clearTimeout(morphSearchTimer);for(const [k,e] of pending){clearTimeout(e.timer);e.reject(new Error("工具页已关闭。"));pending.delete(k);}});
+window.addEventListener("pagehide",()=>{clearInterval(timer);clearTimeout(morphSearchTimer);clearTimeout(otherPollTimer);for(const [k,e] of pending){clearTimeout(e.timer);e.reject(new Error("工具页已关闭。"));pending.delete(k);}});
 void refresh();
 </script>
 </body>

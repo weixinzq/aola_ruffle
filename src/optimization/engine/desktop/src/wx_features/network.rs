@@ -20,8 +20,22 @@ const MAX_CONNECTIONS: usize = 32;
 const INTERCEPT_ENABLED: u64 = 1;
 static HUB: OnceLock<Result<Arc<Hub>, String>> = OnceLock::new();
 
+#[derive(Clone, Copy)]
+struct ObservedAt {
+    utc: chrono::DateTime<Utc>,
+    elapsed_us: u64,
+}
+
+impl ObservedAt {
+    fn now() -> Self {
+        static ORIGIN: OnceLock<Instant> = OnceLock::new();
+        let elapsed_us = ORIGIN.get_or_init(Instant::now).elapsed().as_micros() as u64;
+        Self { utc: Utc::now(), elapsed_us }
+    }
+}
+
 enum Message {
-    Event(SocketTapEvent, usize, u64),
+    Event(SocketTapEvent, usize, u64, ObservedAt),
     Reset(u64),
     Retain(u64, bool),
     #[cfg(test)]
@@ -41,6 +55,8 @@ impl Ingress {
         if self.stopped.load(Ordering::Relaxed) {
             return;
         }
+        // Timestamp before queueing. Frames completed by one chunk share its timestamp.
+        let at = ObservedAt::now();
         let intercept = self.intercept.load(Ordering::Relaxed);
         let size = match &event.kind {
             SocketTapKind::Data { bytes, .. } => bytes.len(),
@@ -58,7 +74,7 @@ impl Ingress {
         }
         if self
             .tx
-            .try_send(Message::Event(event, size, intercept))
+            .try_send(Message::Event(event, size, intercept, at))
             .is_err()
         {
             self.bytes.fetch_sub(size, Ordering::Relaxed);
@@ -361,10 +377,10 @@ impl Worker {
     #[cfg(test)]
     fn event(&mut self, event: SocketTapEvent) {
         let intercept = self.intercept.load(Ordering::Relaxed);
-        self.handle_event(event, intercept);
+        self.handle_event(event, intercept, ObservedAt::now());
     }
 
-    fn handle_event(&mut self, event: SocketTapEvent, intercepted_at: u64) {
+    fn handle_event(&mut self, event: SocketTapEvent, intercepted_at: u64, at: ObservedAt) {
         self.reset(event.session);
         if event.session != self.epoch {
             return;
@@ -413,7 +429,7 @@ impl Worker {
                 let generation = conn.generation;
                 let gap = conn.feed(direction, offset, &bytes, |packet| {
                     let applied = self.battle.observe(event.handle, generation, &packet, view);
-                    Self::record(view, logger, event.handle, &packet, applied, observed);
+                    Self::record(view, logger, event.handle, &packet, applied, observed, at);
                     if intercepted_at & INTERCEPT_ENABLED != 0
                         && packet.direction == Direction::Send
                     {
@@ -434,10 +450,11 @@ impl Worker {
         packet: &Packet,
         applied: bool,
         observed: &mut u64,
+        at: ObservedAt,
     ) {
         if let Some(logger) = logger {
-            let now = Utc::now();
-            let Some(row) = packet_log::record(now, packet) else {
+            let now = at.utc;
+            let Some(row) = packet_log::record(now, at.elapsed_us, packet) else {
                 return;
             };
             *observed += 1;
@@ -488,9 +505,9 @@ impl Worker {
                 next_sweep = now + interval;
             }
             match rx.recv_timeout(next_sweep - now) {
-                Ok(Message::Event(e, size, intercept)) => {
+                Ok(Message::Event(e, size, intercept, at)) => {
                     bytes.fetch_sub(size, Ordering::Relaxed);
-                    self.handle_event(e, intercept);
+                    self.handle_event(e, intercept, at);
                 }
                 Ok(Message::Reset(epoch)) => self.reset(epoch),
                 Ok(Message::Retain(epoch, enabled)) => {
@@ -1016,12 +1033,14 @@ pub(crate) mod tests {
         assert_eq!(rows[0]["cmd"], "joinOK");
         assert_eq!(rows[0]["param"]["headerRoomId"], -1);
         assert_eq!(rows[1]["direction"], "send");
+        assert!(rows[0]["elapsedUs"].as_u64().unwrap() <= rows[1]["elapsedUs"].as_u64().unwrap());
         for row in &rows {
             let time = row["timeLocal"].as_str().unwrap();
-            assert_eq!(time.len(), 19);
-            assert!(chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%S").is_ok());
+            assert_eq!(time.len(), 26);
+            assert!(row["elapsedUs"].is_u64());
+            assert!(chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%S%.6f").is_ok());
             assert!(row.as_object().unwrap().keys().all(|key| matches!(
-                key.as_str(), "timeLocal" | "direction" | "cmd" | "extensionId" | "type" | "param"
+                key.as_str(), "timeLocal" | "elapsedUs" | "direction" | "cmd" | "extensionId" | "type" | "param"
             )));
         }
         let audit_file = paths.iter().find(|p| *p != packet_file).unwrap();
@@ -1121,7 +1140,7 @@ pub(crate) mod tests {
         let stale = hub.input.intercept.load(Ordering::Relaxed);
         assert_eq!(service.command("packets.clear", &json!({})).unwrap()["cleared"], true);
         hub.input.tx.send(Message::Event(
-            tcp(epoch, &lifetime, outgoing(b"<cleared/>\0")), 0, stale
+            tcp(epoch, &lifetime, outgoing(b"<cleared/>\0")), 0, stale, ObservedAt::now()
         )).unwrap();
         deliver(outgoing(b"<fresh/>\0"));
         wait_for_worker(&hub);
@@ -1428,11 +1447,11 @@ pub(crate) mod tests {
             worker.reap_closed();
             assert!(worker.connections.contains_key(&victim));
             assert!(worker.view.lock().unwrap().battle.is_some());
-            let Message::Event(event, size, intercept) = rx.try_recv().unwrap() else {
+            let Message::Event(event, size, intercept, at) = rx.try_recv().unwrap() else {
                 panic!()
             };
             input.bytes.fetch_sub(size, Ordering::Relaxed);
-            worker.handle_event(event, intercept);
+            worker.handle_event(event, intercept, at);
             assert_eq!(
                 worker.view.lock().unwrap().rows.back().unwrap().data["cmd"],
                 "policy"

@@ -144,6 +144,13 @@ package aola.tools {
             for each (var pet:Object in pets) ids.push(pet.petId);
             return ids.join("#");
         }
+        private static function normalizeOrder(pms:String):String {
+            var ids:Array=[];
+            for each (var key:String in String(pms||"").split("#")) {
+                if (key && key!="0") ids.push(key);
+            }
+            return ids.join("#");
+        }
         private static function disarm():void {
             ++serial;
             if (timer) clearTimeout(timer);
@@ -187,7 +194,11 @@ package aola.tools {
                     var v:Object=row.pmPView || row.pmSView;
                     indexed[id(v.i,1)]=row;
                 }
-                for each(var key:String in String(data.pms).split("#")) ordered.push(indexed[key]);
+                for each(var key:String in String(data.pms||"").split("#")) {
+                    if (!key || key=="0") continue;
+                    if (!indexed[key]) throw new Error("背包排序与服务器的实例资料不符");
+                    ordered.push(indexed[key]);
+                }
                 if (ordered.length!=data.pmList.length) throw new Error("背包排序与服务器的实例资料不符");
                 bag=parseBag(ordered);
                 if (bag.ownerPlayerId!=plan.ownerPlayerId) throw new Error("方案所属角色与当前账号不符");
@@ -234,7 +245,7 @@ package aola.tools {
             if(order(bag.pets)==desired) { finish("ready","服务器回读确认阵容顺序一致"); return; }
             message="正在恢复背包并等待服务器回读";
             listen("RSPN_SET_PM_BATTLE_LIST",function(data:Object):void {
-                if(data.pms!=desired) throw new Error("服务器返回的顺序与方案不同");
+                if(normalizeOrder(data.pms)!=desired) throw new Error("服务器返回的顺序与方案不同");
                 refresh(function():void {
                     if(order(bag.pets)!=desired) throw new Error("背包回读顺序与方案不同");
                     finish("ready","服务器回读确认阵容顺序一致");

@@ -729,6 +729,7 @@ fn check_battle_prewarm_and_retention(nav: &mut dyn NavigatorBackend, renderer: 
         assert_eq!(m.stats.uploaded_pages, uploads);
     }
     check_battle_anchor_stability(&mut m, &newest, renderer);
+    check_cross_target_standard_box(&mut m, renderer);
     let mut rules = (*crate::wx_observer::morph_rule_snapshot()).clone();
     rules.spine_battle_map.remove(&10002);
     rules.spine_battle_map.insert(10003, ModelRef::Aola(6044));
@@ -1193,6 +1194,157 @@ fn backpack_fallback_and_transform_registration() {
     assert_eq!(meta.apply(base,bounds,true), (4.,-47.,-61.));
     let meta = ModelTransformMeta { scale: f32::NAN, offset_x: 3000., offset_y: -3000., ..meta }.clamped();
     assert_eq!((meta.scale,meta.offset_x,meta.offset_y), (1.,2000.,-2000.));
+}
+
+fn check_cross_target_standard_box(m: &mut NativeSpineManager, renderer: &mut dyn RenderBackend) {
+    use ruffle_render::commands::Command;
+    let tiny_host = (10.0, 20.0, 130.0, 180.0);
+    let large_host = (200.0, 10.0, 560.0, 290.0);
+    let ext_req = SpineRequest {
+        key: AssetKey {
+            spine_key: "fight:4986".into(),
+            target: ModelRef::external("aoqi", "7381", Some("hd")).unwrap(),
+        },
+        source: SpineSourceSpec::LocalModel {
+            source: "aoqi".into(),
+            id: "7381".into(),
+            variant: Some("hd".into()),
+            slot: LocalModelSlot::Battle,
+        },
+        is_battle: true,
+    };
+    let epochs = Epochs::current(true).unwrap();
+    waiting(m, &ext_req, epochs);
+    m.admit(&ext_req.key, aola_h5_pet::gpu_budget(), renderer);
+    assert!(m.upload(renderer, 2));
+    let binding = resolve_class_binding("pet4986_2_1_0").unwrap();
+    let draw_span = |m: &mut NativeSpineManager, container: usize, host_bounds: registration::Bounds| {
+        let mut commands = CommandList::new();
+        assert!(m.draw(
+            "official",
+            &ext_req,
+            &binding,
+            (512, 512),
+            || Some(host_bounds),
+            || None,
+            container,
+            ruffle_render::matrix::Matrix::IDENTITY,
+            &mut commands,
+            Transform::default(),
+        ));
+        let [Command::Blend(group, _)] = &commands.commands[..] else { panic!("expected blend layer") };
+        let Command::RenderTexturedMesh(mesh) = &group.commands[0] else { panic!("expected mesh") };
+        (mesh.bounds[2] - mesh.bounds[0], mesh.bounds[3] - mesh.bounds[1])
+    };
+    let span_tiny = draw_span(m, 901, tiny_host);
+    let span_large = draw_span(m, 902, large_host);
+    assert!((span_tiny.0 - span_large.0).abs() < 1e-3);
+    assert!((span_tiny.1 - span_large.1).abs() < 1e-3);
+    m.remove(&ext_req.key);
+}
+
+#[test]
+fn cross_target_battle_uses_standard_reference_box_independent_of_host_bounds() {
+    let source = (-200.0, -300.0, 200.0, 0.0); // 400 x 300 wide scenic model
+    let tiny_host = (10.0, 20.0, 130.0, 180.0); // 120 x 160 old pet, foot at (70, 180)
+    let large_host = (200.0, 10.0, 560.0, 290.0); // 360 x 280 modern pet, foot at (380, 290)
+
+    let p_tiny = registration::standard_battle_bounds(tiny_host, true);
+    let p_large = registration::standard_battle_bounds(large_host, true);
+    assert_eq!(p_tiny, (70.0 - 180.0, 180.0 - 320.0, 70.0 + 180.0, 180.0));
+    assert_eq!(p_large, (380.0 - 180.0, 290.0 - 320.0, 380.0 + 180.0, 290.0));
+    let (s_tiny, dx_tiny, dy_tiny) = registration::fit(source, p_tiny, true);
+    let (s_large, dx_large, dy_large) = registration::fit(source, p_large, true);
+    assert_eq!(s_tiny, s_large);
+    assert!((s_tiny - 360.0 / 400.0).abs() < 1e-6);
+    assert_eq!((dx_tiny, dy_tiny), (70.0, 180.0));
+    assert_eq!((dx_large, dy_large), (380.0, 290.0));
+
+    let e_tiny = registration::standard_battle_bounds(tiny_host, false);
+    assert_eq!(e_tiny, (70.0 - 150.0, 180.0 - 270.0, 70.0 + 150.0, 180.0));
+    let (s_enemy, dx_enemy, dy_enemy) = registration::fit(source, e_tiny, true);
+    assert!((s_enemy - 300.0 / 400.0).abs() < 1e-6);
+    assert_eq!((dx_enemy, dy_enemy), (70.0, 180.0));
+}
+
+#[test]
+#[ignore = "verifies local dist/aola-wx aoqi battle models mirror symmetry"]
+fn local_aoqi_battle_models_mirror_symmetry() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let live_root = root.join("dist/aola-wx/aola-data/models/aoqi");
+    let bak_root = root.join("build/spine-backview/mirror-batch-20261218/originals");
+    let mut dirs = Vec::new();
+    for pet in std::fs::read_dir(&live_root).unwrap().flatten() {
+        if !pet.path().is_dir() { continue; }
+        for slot in std::fs::read_dir(pet.path()).unwrap().flatten() {
+            let name = slot.file_name();
+            if name.to_string_lossy().starts_with("battle") && slot.path().join("model.json").is_file() {
+                dirs.push((pet.file_name().to_string_lossy().into_owned(), name.to_string_lossy().into_owned(), slot.path()));
+            }
+        }
+    }
+    dirs.sort();
+    let measure = |json_path: &Path, dir: &Path| -> (usize, usize, f32) {
+        let json = std::fs::read(json_path).unwrap();
+        let atlas = std::fs::read_to_string(dir.join("model.atlas")).unwrap();
+        let page_names = decode::parse_atlas_page_filenames(&atlas);
+        let dummy_png = png(4, 4);
+        let pages: Vec<Vec<u8>> = page_names.iter().map(|_| dummy_png.clone()).collect();
+        let asset = fixed_size_asset(&json, &atlas, &pages, 4);
+        let model = &asset.model;
+        let mut s1 = EvalScratch::default();
+        let mut s2 = EvalScratch::default();
+        let mut max_err = 0.0_f32;
+        let mut pairs = 0usize;
+        let mut distinct = 0usize;
+        for idx in 0..16 {
+            let a1 = format!("1_{idx}");
+            let a2 = format!("2_{idx}");
+            let (Some(d1), Some(d2)) = (model.duration(&a1), model.duration(&a2)) else { continue };
+            let dur = d1.max(d2);
+            let steps = ((dur * 30.0).ceil() as usize).max(1);
+            for step in 0..=steps {
+                let t = if steps == 0 { 0.0 } else { dur * step as f32 / steps as f32 };
+                let b1 = s1.evaluate(model, &a1, t);
+                let b2 = s2.evaluate(model, &a2, t);
+                if b1.len() != b2.len()
+                    || b1.iter().zip(b2.iter()).any(|(x, y)| x.vertices.len() != y.vertices.len())
+                {
+                    distinct += 1;
+                    continue;
+                }
+                pairs += 1;
+                for (x, y) in b1.iter().zip(b2.iter()) {
+                    for (v1, v2) in x.vertices.iter().zip(y.vertices.iter()) {
+                        let ex = (v1[0] + v2[0]).abs();
+                        let ey = (v1[1] - v2[1]).abs();
+                        max_err = max_err.max(ex).max(ey);
+                    }
+                }
+            }
+        }
+        (pairs, distinct, max_err)
+    };
+    let mut worst_fixed = 0.0_f32;
+    let mut failures = Vec::new();
+    for (pet, slot, dir) in &dirs {
+        let bak_json = bak_root.join(pet).join(slot).join("model.json");
+        let before = if bak_json.is_file() { Some(measure(&bak_json, dir)) } else { None };
+        let (pairs, distinct, after_err) = measure(&dir.join("model.json"), dir);
+        if distinct == 0 {
+            worst_fixed = worst_fixed.max(after_err);
+        }
+        println!(
+            "{pet}/{slot:13} pairs={pairs:4} distinct={distinct:4} before={:9.4} after={:9.6}",
+            before.map_or(-1.0, |b| b.2),
+            after_err
+        );
+        if distinct == 0 && after_err >= 0.05 {
+            failures.push(format!("{pet}/{slot}: after_err={after_err}"));
+        }
+    }
+    println!("ALL {} MODELS CHECKED: worst_fixed_err={worst_fixed:.6}, failures={:?}", dirs.len(), failures);
+    assert!(failures.is_empty(), "Mirror failures: {failures:?}");
 }
 
 #[test]

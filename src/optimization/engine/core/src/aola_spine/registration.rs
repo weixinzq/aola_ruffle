@@ -185,6 +185,21 @@ pub(super) fn fit_poster((x0, y0, x1, y1): Bounds, (l, t, r, b): Bounds, cover: 
     (scale, (l+r-(x0+x1)*scale)*0.5, (t+b-(y0+y1)*scale)*0.5)
 }
 
+pub(super) const STANDARD_BATTLE_PLAYER_BOX: (f32, f32) = (360.0, 320.0);
+pub(super) const STANDARD_BATTLE_ENEMY_BOX: (f32, f32) = (300.0, 270.0);
+
+/// Normalize cross-target battle morphs to a uniform stage reference box while
+/// keeping the replaced pet's horizontal center and ground (foot) anchor.
+pub(super) fn standard_battle_bounds((left, _top, right, bottom): Bounds, player_side: bool) -> Bounds {
+    let (w, h) = if player_side {
+        STANDARD_BATTLE_PLAYER_BOX
+    } else {
+        STANDARD_BATTLE_ENEMY_BOX
+    };
+    let cx = (left + right) * 0.5;
+    (cx - w * 0.5, bottom - h, cx + w * 0.5, bottom)
+}
+
 pub(super) fn fit(source: Bounds, target: Bounds, battle: bool) -> (f32, f32, f32) {
     let (x0, y0, x1, y1) = source;
     let (left, top, right, bottom) = target;

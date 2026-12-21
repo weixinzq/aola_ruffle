@@ -97,12 +97,17 @@ package mmo.framework.comm {
             }
             return out;
         }
+        private static function padded(list:Array):String {
+            var out:Array=list.concat();
+            while(out.length<6) out.push(0);
+            return out.join("#");
+        }
         public function viewAllPM():void {
-            ++reads; SocketClient.instance.dispatchEvent(new Response("bag",{pms:ids.join("#"),pmList:rows()}));
+            ++reads; SocketClient.instance.dispatchEvent(new Response("bag",{pms:padded(ids),pmList:rows()}));
         }
         public function viewSinglePM(id:int):void {SocketClient.instance.dispatchEvent(new Response("pet",{pm:{pmPView:{i:id,r:1,m:otherOwner}}}));}
         public function setPmBattleList(idsText:String):void {
-            ++writes;ids=idsText.split("#"); SocketClient.instance.dispatchEvent(new Response("order",{pms:idsText}));
+            ++writes;ids=idsText.split("#"); SocketClient.instance.dispatchEvent(new Response("order",{pms:padded(ids)}));
         }
     }
 }

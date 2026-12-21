@@ -46,7 +46,21 @@ class Fixture:
         self.window_scale = 1.5
         self.frame_rate = 60
         self.patch_mismatches = []
-        self.plans = []
+        self.plans = [
+            {
+                "name": f"日常阵容-{i:02d}",
+                "savedAt": f"2026-12-20T10:{i:02d}:00Z",
+                "favorite": False,
+                "pets": [
+                    {"petId": 100 + i, "raceId": 5000 + i, "name": f"试炼亚比-甲{i:02d}"},
+                    {"petId": 200 + i, "raceId": 5100 + i, "name": "破碎边缘-冰雪女皇" if i == 31 else f"试炼亚比-乙{i:02d}"},
+                ],
+                "hasCards": True,
+                "hasArtifacts": True,
+                "hasKeys": True,
+            }
+            for i in range(1, 33)
+        ]
         self.session_events = 0
         self.calls = []
         self.errors = []
@@ -79,7 +93,7 @@ class Fixture:
                              "background.clear", "battle.auto.read", "battle.auto.set"]
             capabilities += ["workshop.validate", "workshop.start", "workshop.status", "workshop.stop",
                              "workshop.readOwnBag", "game.panels", "game.panel.open", "theme.read", "theme.apply",
-                             "lineups.read", "lineups.refresh", "lineups.save", "lineups.restore"]
+                             "lineups.read", "lineups.refresh", "lineups.save", "lineups.restore", "lineups.favorite", "lineups.delete"]
             return {"hasMovie": True, "playing": True, "sessionId": self.session, "targetFps": self.frame_rate,
                     "bitmapUpscale": self.bitmap_upscale, "rcasSharpness": self.rcas_sharpness,
                     "windowScale": self.window_scale, "fullscreen": False,
@@ -147,8 +161,14 @@ class Fixture:
             assert args["text"] == "#time = 0.5 | #wait"
             return {"steps": [{"line": 1, "kind": "delay", "seconds": 0.5}, {"line": 1, "kind": "wait"}]}
         if command == "workshop.start":
+            if args["text"].startswith('#send={"id":42,"param":{"i":'):
+                self.workshop = {"state": "finished", "step": 2, "sent": 1, "round": 1, "rounds": 1, "waiting": None, "results": [
+                    {"line": 1, "kind": "message", "id": 42, "cmd": "PMMLevelSystem_cs", "status": "sent"},
+                ]}
+                return self.workshop
             assert args["text"] == WORKSHOP_TEXT
-            self.workshop = {"state": "running", "step": 2, "sent": 1, "waiting": "delay", "results": [
+            rounds = args.get("rounds", 1)
+            self.workshop = {"state": "running", "step": 2, "sent": 1, "round": 1, "rounds": rounds, "waiting": "delay", "results": [
                 {"line": 1, "kind": "message", "id": 1, "cmd": "fixtureCommand", "status": "sent"},
                 {"line": 1, "kind": "delay", "seconds": 0.5, "status": "delaying"},
                 {"line": 1, "kind": "wait", "status": "pending"},
@@ -167,13 +187,32 @@ class Fixture:
                 self.theme = args["themeId"]
             return {"status": self.theme_status, "themeId": self.theme, "appliedThemeId": self.applied_theme}
         if command.startswith("lineups.") or command == "workshop.readOwnBag":
+            msg = ""
             if command == "lineups.save":
-                self.plans.append(args["name"])
-            if command == "lineups.restore":
+                self.plans.append({
+                    "name": args["name"],
+                    "savedAt": "2026-12-21T16:30:00Z",
+                    "favorite": False,
+                    "pets": [{"petId": 80, "raceId": 17, "name": "浮尘极乐天-波旬"}],
+                    "hasCards": True, "hasArtifacts": True, "hasKeys": True,
+                })
+                msg = f'已保存方案「{args["name"]}」'
+            elif command == "lineups.favorite":
+                for item in self.plans:
+                    if item["name"] == args["name"]:
+                        item["favorite"] = bool(args["enabled"])
+            elif command == "lineups.delete":
+                self.plans = [item for item in self.plans if item["name"] != args["name"]]
+                msg = f'已删除方案「{args["name"]}」'
+            elif command == "lineups.restore":
                 assert args == {"name": "双槽", "section": "order"}
-            return {"plans": self.plans, "canSave": True, "sections": ["order"],
-                    "stage": "ready", "message": "顺序已回读" if command.endswith("restore") else "",
-                    "current": {"pets": [{"petId": 80, "raceId": 17, "name": "背包亚比"}]}}
+                msg = "顺序已回读"
+            return {"plans": [item["name"] for item in self.plans], "planItems": self.plans,
+                    "activeSlot": {"id": 4, "slot": 1, "name": "反击"},
+                    "canSave": True, "sections": ["order", "cards"],
+                    "stage": "ready", "message": msg,
+                    "current": {"pets": [{"petId": 80, "raceId": 17, "name": "浮尘极乐天-波旬",
+                                          "soulCards": [1, 0, 0, 0, 0], "soulArtifacts": [None, None], "crystalKeys": [3, 4]}]}}
         if command in ("settings.read", "settings.patch"):
             if command == "settings.patch":
                 self.display.update(args["values"])
@@ -279,6 +318,8 @@ def switch_session(page, fixture, session):
 def packets(page, fixture):
     page.locator("[data-tab=messages]").click()
     page.locator("#messages-tab-capture").click()
+    assert page.locator("#messages-capture .table-scroll").evaluate("el => el.getBoundingClientRect().height >= 550"), \
+        "Packet capture table should fill available viewport height"
     toggle = page.locator("#packet-intercept")
     toggle.click()
     expect(toggle).to_have_text("停止拦截")
@@ -353,6 +394,19 @@ def workshop(page, fixture):
       return window.fixturePosted === before;
     }""")
 
+    assert page.locator("#messages-send").locator("#game-panel-open").count() == 0
+    assert text.evaluate("el => el.getBoundingClientRect().height >= 500"), "Send box should stretch toward viewport bottom"
+    rounds = page.locator("#workshop-rounds")
+    interval = page.locator("#workshop-interval")
+    assert page.evaluate("""() => {
+      const r = document.getElementById('workshop-rounds').getBoundingClientRect();
+      const iv = document.getElementById('workshop-interval').getBoundingClientRect();
+      const btn = document.getElementById('workshop-run').getBoundingClientRect();
+      return r.right <= iv.left && iv.right <= btn.left;
+    }"""), "Rounds and interval inputs should be to the left of Send button"
+    rounds.fill("3")
+    interval.fill("1.5")
+
     before_panels = sum(command == "game.panels" for command, _, _ in fixture.calls)
     await_refresh = "async () => { await refresh(); await refresh(); }"
     page.evaluate(await_refresh)
@@ -360,8 +414,12 @@ def workshop(page, fixture):
 
     run.click()
     expect(result).to_contain_text("等待延时")
+    expect(result).to_contain_text("第 1/3 轮")
     expect(steps).to_contain_text("fixtureCommand · 已发送")
     expect(text).to_be_disabled()
+    expect(rounds).to_be_disabled()
+    expect(interval).to_be_disabled()
+    assert fixture.calls[-1][0] == "workshop.start" and fixture.calls[-1][1]["rounds"] == 3 and fixture.calls[-1][1]["roundInterval"] == 1.5
     expect(page.locator("#packet-clear-text")).to_be_disabled()
     page.evaluate("window.wxVisible(false)")
     page.wait_for_function("() => !busy && workshopStatusRequest === null")
@@ -371,7 +429,10 @@ def workshop(page, fixture):
     page.locator("#messages-tab-send").click()
     expect(result).to_contain_text("等待延时")
     expect(text).to_be_disabled()
-    fixture.workshop.update(step=3, waiting="battle")
+    fixture.workshop.update(step=3, round=2, waiting="round")
+    expect(result).to_contain_text("等待下一轮")
+    expect(result).to_contain_text("第 2/3 轮")
+    fixture.workshop.update(step=3, round=3, waiting="battle")
     fixture.workshop["results"][1]["status"] = "done"
     fixture.workshop["results"][2]["status"] = "waiting"
     expect(result).to_contain_text("等待战斗结束")
@@ -379,6 +440,8 @@ def workshop(page, fixture):
     fixture.workshop["results"][2]["status"] = "done"
     expect(result).to_contain_text("执行完成")
     expect(text).to_be_enabled()
+    expect(rounds).to_be_enabled()
+    expect(interval).to_be_enabled()
     before_status = sum(command == "workshop.status" for command, _, _ in fixture.calls)
     page.evaluate(await_refresh)
     assert sum(command == "workshop.status" for command, _, _ in fixture.calls) == before_status
@@ -405,7 +468,14 @@ def workshop(page, fixture):
 
 
 def capture(page, fixture):
-    page.locator("[data-tab=capture]").click()
+    expect(page.locator("[data-tab=capture]")).to_have_count(0)
+    page.locator("[data-tab=messages]").click()
+    page.locator("#messages-tab-panels").click()
+    expect(page.get_by_role("button", name="控制栏装扮")).to_have_count(0)
+    expect(page.get_by_role("button", name="召唤师")).to_have_count(0)
+    before_panels = sum(command == "game.panels" for command, _, _ in fixture.calls)
+    page.evaluate("async () => { await refresh(); await refresh(); }")
+    assert sum(command == "game.panels" for command, _, _ in fixture.calls) == before_panels
     page.locator("#record").click()
     expect(page.locator("#record")).to_have_text("暂停采集")
     assert fixture.capturing
@@ -421,13 +491,28 @@ def capture(page, fixture):
     expect(page.locator("#game-panel-cls")).to_have_value(SUMMONER["cls"])
     page.locator("#game-panel-open").click()
     expect(page.locator("#game-panel-status")).to_contain_text("已受理")
-    page.locator("[data-tab=capture]").click()
     page.locator("#record").click()
     expect(page.locator("#record")).to_have_text("开始采集")
     assert not fixture.capturing
     expect(row).to_be_visible()
     page.locator("#capture-clear").click()
     expect(row).to_have_count(0)
+
+
+def other_commands(page, fixture):
+    expected_names = ["幻雷", "双刃", "巨化", "速攻", "欺凌", "禁言", "缴械", "决斗", "破晓", "反制"]
+    page.locator("[data-tab=other]").click()
+    buttons = page.locator("#other-actions button.btn.small")
+    expect(buttons).to_have_count(10)
+    assert buttons.all_text_contents() == expected_names
+    sent_before = len([c for c in fixture.calls if c[0] == "workshop.start"])
+    for index, name in enumerate(expected_names):
+        buttons.nth(index).click()
+        expect(page.locator("#other-status")).to_have_text(f"已发送 · {name}")
+    sent = [args["text"] for cmd, args, _ in fixture.calls if cmd == "workshop.start"][sent_before:]
+    assert sent == [f'#send={{"id":42,"param":{{"i":{i}}},"cmd":"PMMLevelSystem_cs"}}|' for i in range(10)]
+    assert page.locator("#other").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def morph(page, fixture):
@@ -722,9 +807,10 @@ def presentation(page, fixture):
     expect(attack).not_to_be_checked()
     expect(replacement).to_be_checked()
     expect(damage).to_be_checked()
-    auto = page.locator("#native-auto")
-    auto.check()
-    expect(page.locator("#auto-status")).to_contain_text("已开启")
+    expect(page.locator("#native-auto")).to_have_count(0)
+    settings_panel = page.locator("#settings")
+    for removed in ("拖动时保持 12:7", "EASU 仅作用于放大中的 Flash 位图", "演出设置在下一次对应内容出现时生效", "原生自动战斗"):
+        expect(settings_panel).not_to_contain_text(removed)
     page.locator("#background-choose").click()
     expect(page.locator("#background-status")).to_contain_text("960×560")
     page.locator("#background-clear").click()
@@ -861,8 +947,6 @@ def main():
         theme_persistence(page, fixture)
         page.locator("[data-tab=messages]").click()
         page.locator("#messages-tab-send").click()
-        page.get_by_role("button", name="召唤师").click()
-        expect(page.locator("#game-panel-status")).to_contain_text("已受理")
         page.locator("#workshop-text").fill("#time = 0.5 | #wait")
         page.locator("#workshop-validate").click()
         expect(page.locator("#workshop-status")).to_have_text("校验通过")
@@ -876,15 +960,44 @@ def main():
         assert not any(cmd == "workshop.start" for cmd, _, _ in fixture.calls)
         assert not any(cmd == "workshop.status" for cmd, _, _ in fixture.calls)
         workshop(page, fixture)
+        other_commands(page, fixture)
         page.locator("[data-tab=lineups]").click()
+        expect(page.locator("#lineup-slot-badge")).to_have_text("背包 1 · 反击")
+        expect(page.locator("#lineup-pets-strip")).to_contain_text("波旬")
+        expect(page.locator("#lineup-bag-details")).not_to_have_attribute("open", "")
+        assert page.locator(".lineup-bag-card").evaluate("el => el.getBoundingClientRect().height < 220")
+        page.locator("#lineup-bag-details summary").click()
         expect(page.locator("#lineup-pets")).to_contain_text("个体 80")
+        page.locator("#lineup-bag-details summary").click()
         page.locator("#lineup-read").click()
         expect(page.locator("#lineup-read")).to_be_enabled()
         assert any(cmd == "lineups.refresh" for cmd, _, _ in fixture.calls)
+        expect(page.locator("#lineup-count")).to_have_text("共 32 套")
+        expect(page.locator("#lineup-pager")).to_be_visible()
+        expect(page.locator(".lineup-plan-row")).to_have_count(30)
+        page.locator("#lineup-next").click()
+        expect(page.locator(".lineup-plan-row")).to_have_count(2)
+        page.locator("#lineup-search").fill("冰雪 31")
+        expect(page.locator(".lineup-plan-row")).to_have_count(1)
+        expect(page.locator("#lineup-plan-list")).to_contain_text("日常阵容-31")
+        page.get_by_role("button", name="收藏日常阵容-31").click()
+        expect(page.get_by_role("button", name="取消收藏日常阵容-31")).to_be_visible()
+        page.locator("#lineup-clear-filter").click()
+        expect(page.locator(".lineup-plan-row").first).to_contain_text("日常阵容-31")
+        page.locator("#lineup-only-fav").check()
+        expect(page.locator(".lineup-plan-row")).to_have_count(1)
+        page.locator("#lineup-only-fav").uncheck()
         page.locator("#lineup-name").fill("双槽")
         page.locator("#lineup-save").click()
-        page.locator("#lineup-restore").click()
+        expect(page.locator("#lineup-selected-name")).to_have_text("双槽")
+        page.locator('[data-restore-section="order"]').click()
         expect(page.locator("#lineup-status")).to_have_text("顺序已回读")
+        expect(page.locator('[data-restore-section="artifacts"]')).to_be_disabled()
+        page.locator("#lineup-delete").click()
+        page.locator("#lineup-delete-confirm").click()
+        expect(page.locator("#lineup-status")).to_contain_text("已删除方案「双槽」")
+        assert page.locator("#lineups").evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not fixture.errors, fixture.errors
         browser.close()
     print("PASS panel capture, morph rules, message tabs, workshop, enemy slots, render enhancement, themes and lineups")

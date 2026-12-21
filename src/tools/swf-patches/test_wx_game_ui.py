@@ -59,8 +59,11 @@ workshop send true true 13 fixture 7 false
 workshop null true true false
 workshop invalid InvalidPayload InvalidPayload InvalidPayload 2
 workshop failed SendFailed 2
+lineup auto ready 700 2 1 反击 1
+lineup order ready 333,444 0 1
+lineup battle unavailable
 """
-    (fixture/"output.txt").write_text(expected+"".join(f"leaf {i} true true\n" for i in range(1,11)),encoding="ascii")
+    (fixture/"output.txt").write_text(expected+"".join(f"leaf {i} true true\n" for i in range(1,11)),encoding="utf-8")
     (fixture/"test.toml").write_text("num_frames = 100\n",encoding="ascii")
     # A headless playback can finish 100 frames before the background decoder
     # completes the sequential skin loads. Test the AVM2 callbacks synchronously.

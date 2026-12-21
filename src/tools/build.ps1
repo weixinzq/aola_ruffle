@@ -171,13 +171,22 @@ try {
             Write-Output $existingExe.FullName
         } else {
             New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-            $taskTemplate='aola-subtree-scripts-test-20261109'
             $taskExe='aola-native-test.exe'
             Copy-Item -LiteralPath $taskBinary -Destination (Join-Path $OutputDirectory $taskExe)
-            Get-ChildItem -LiteralPath (Join-Path $taskRoot "dist\$taskTemplate") -Filter '*.cmd' | Copy-Item -Destination $OutputDirectory
+            $taskTemplateDir=Join-Path $taskRoot 'dist\aola-wx'
+            if (!(Test-Path -LiteralPath $taskTemplateDir -PathType Container)) {
+                $taskOutputFull=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+                $taskTemplateDir=Get-ChildItem -LiteralPath (Join-Path $taskRoot 'dist') -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -ne $taskOutputFull -and (Test-Path -LiteralPath (Join-Path $_.FullName 'run-game.cmd') -PathType Leaf) } |
+                    Sort-Object LastWriteTime -Descending |
+                    Select-Object -First 1 -ExpandProperty FullName
+            }
+            if ($taskTemplateDir) {
+                Get-ChildItem -LiteralPath $taskTemplateDir -Filter '*.cmd' -File | Copy-Item -Destination $OutputDirectory
+                $taskLicenses=Join-Path $taskTemplateDir 'licenses'
+                if (Test-Path -LiteralPath $taskLicenses) { Copy-Item -LiteralPath $taskLicenses -Destination $OutputDirectory -Recurse }
+            }
             Copy-Item -LiteralPath (Join-Path $taskEngine 'LICENSE.md') -Destination (Join-Path $OutputDirectory 'RUFFLE-LICENSE.md')
-            $taskLicenses=Join-Path $taskRoot "dist\$taskTemplate\licenses"
-            if(Test-Path -LiteralPath $taskLicenses){Copy-Item -LiteralPath $taskLicenses -Destination $OutputDirectory -Recurse}
             Write-Output $OutputDirectory
         }
     }

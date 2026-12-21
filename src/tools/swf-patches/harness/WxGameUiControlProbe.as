@@ -4,6 +4,7 @@ package {
     import mmo.play.scene.SceneManager;
     import mmo.common.ProgressFullSprite;
     import flash.display.Sprite;
+    import mmo.framework.comm.PetClient;
     import mmo.framework.comm.SocketClient;
     import mmo.interfaces.ServiceContainer;
     import mmo.play.activity.helper.Panel_Helper;
@@ -25,10 +26,17 @@ package {
         public function get currentMap():String {return SceneManager.getInstance().key;}
         public function get lastPanel():String {return Panel_Helper.last;}
         public function get workshopSocket():Object {return SocketClient.instance;}
+        public function get petClient():Object {return PetClient.instance;}
     }
 }
 package mmo.framework.comm {
-    public class SocketClient {
+    import flash.events.Event;
+    import flash.events.EventDispatcher;
+    public class SocketEvent extends Event {
+        public var params:Object;
+        public function SocketEvent(type:String, data:Object) { super(type); params = data; }
+    }
+    public class SocketClient extends EventDispatcher {
         public static var instance:SocketClient=new SocketClient();
         public var isConnected:Boolean;
         public var fail:Boolean;
@@ -40,6 +48,30 @@ package mmo.framework.comm {
             if (fail) throw new Error("fixture failure");
             calls++;
             extension=id; command=cmd; parameters=param;
+        }
+    }
+    public class PetClient {
+        public static const RSPN_VIEW_ALL_PM:String="2212";
+        public static const RSPN_SET_PM_BATTLE_LIST:String="2213";
+        public static var instance:PetClient=new PetClient();
+        public var ids:Array=[111,222], reads:int=0, singleReads:int=0, writes:int=0;
+        private static function padded(list:Array):String {
+            var out:Array=list.concat();
+            while(out.length<6) out.push(0);
+            return out.join("#");
+        }
+        public function viewAllPM():void {
+            ++reads;
+            var rows:Array=[];
+            for each(var id:int in ids) rows.push({pmSView:{i:id,r:1,m:700,nm:"pet",pcp:'<p soc="0:0#0:0#0:0#0:0#0:0" tt="|" ctk="0_0"/>'}});
+            SocketClient.instance.dispatchEvent(new SocketEvent("2212",{
+                pms:padded(ids), pmList:rows, cui:4, prv:[{i:4,n:"反击",useUp:1}]
+            }));
+        }
+        public function viewSinglePM(id:int):void { ++singleReads; }
+        public function setPmBattleList(idsText:String):void {
+            ++writes; ids=idsText.split("#");
+            SocketClient.instance.dispatchEvent(new SocketEvent("2213",{pms:padded(ids)}));
         }
     }
 }

@@ -17,12 +17,13 @@ pub(super) fn is_ignored_command(command: &str) -> bool {
     IGNORED_LOG_CMDS.contains(&command)
 }
 
-pub fn record(now: DateTime<Utc>, packet: &Packet) -> Option<Value> {
+pub fn record(now: DateTime<Utc>, elapsed_us: u64, packet: &Packet) -> Option<Value> {
     if is_ignored_command(&packet.command) {
         return None;
     }
     let mut row = json!({
-        "timeLocal": now.with_timezone(&Local).format("%Y-%m-%dT%H:%M:%S").to_string(),
+        "timeLocal": now.with_timezone(&Local).format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
+        "elapsedUs": elapsed_us,
         "direction": if packet.direction == Direction::Send { "send" } else { "recv" },
     });
     if !packet.command.is_empty() {
@@ -249,16 +250,17 @@ mod tests {
     }
 
     #[test]
-    fn record_writes_only_the_requested_fields_at_second_precision() {
+    fn record_writes_local_and_monotonic_microseconds() {
         let now = DateTime::parse_from_rfc3339("2026-12-05T12:34:56.123456Z")
             .unwrap()
             .with_timezone(&Utc);
         let local = now.with_timezone(&Local).naive_local();
-        let expected = local.format("%Y-%m-%dT%H:%M:%S").to_string();
+        let expected = local.format("%Y-%m-%dT%H:%M:%S.123456").to_string();
         assert_eq!(
-            record(now, &packet("test")),
+            record(now, 987654, &packet("test")),
             Some(json!({
                 "timeLocal": expected,
+                "elapsedUs": 987654,
                 "direction": "recv",
                 "cmd": "test",
                 "extensionId": 13,
@@ -272,12 +274,12 @@ mod tests {
     fn record_ignores_noisy_commands_and_redacts_login_params() {
         let now = Utc::now();
         for command in ["honorMsgDispatch", "MA240628_talk"] {
-            assert_eq!(record(now, &packet(command)), None);
+            assert_eq!(record(now, 987654, &packet(command)), None);
         }
         for (command, action) in [("other", 10016), ("logIn", 9), ("logOK", 9), ("logKO", 9)] {
             let mut packet = packet(command);
             packet.action = Some(action);
-            let row = record(now, &packet).unwrap();
+            let row = record(now, 987654, &packet).unwrap();
             assert_eq!(row["param"], "<登录帧已脱敏>");
             assert!(row.get("rawHex").is_none());
         }

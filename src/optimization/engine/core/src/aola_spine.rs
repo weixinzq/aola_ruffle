@@ -1166,12 +1166,17 @@ impl NativeSpineManager {
         } else {
             model.registration_bounds(binding.is_battle, side)
         };
-        let base = if binding.is_poster {
-            registration::fit_poster(source_bounds, target.bounds, gpu.asset.meta.fit == PosterFit::Cover)
+        let fit_target = if binding.is_battle && req.is_cross_target() {
+            registration::standard_battle_bounds(target.bounds, side)
         } else {
-            registration::fit(source_bounds, target.bounds, binding.is_battle)
+            target.bounds
         };
-        let (scale, dx, dy) = gpu.asset.meta.apply(base, target.bounds, binding.is_battle);
+        let base = if binding.is_poster {
+            registration::fit_poster(source_bounds, fit_target, gpu.asset.meta.fit == PosterFit::Cover)
+        } else {
+            registration::fit(source_bounds, fit_target, binding.is_battle)
+        };
+        let (scale, dx, dy) = gpu.asset.meta.apply(base, fit_target, binding.is_battle);
         let time = if binding.is_battle {
             if target.action != binding.animation {
                 target.action.clone_from(&binding.animation);

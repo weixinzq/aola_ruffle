@@ -49,6 +49,17 @@ package {
                   send('{"id":13,"cmd":"fixture","param":[]}').reason,socket.calls);
             socket.fail=true;
             trace("workshop failed",send('{"id":13,"cmd":"fixture","param":null}').reason,socket.calls);
+            socket.fail=false;
+            var pet:Object=Object(game.content).petClient;
+            var initial:Object=JSON.parse(callbacks.onAolaLineupRead());
+            trace("lineup auto",initial.stage,initial.current.ownerPlayerId,initial.current.pets.length,initial.activeSlot.slot,initial.activeSlot.name,pet.reads);
+            var target:Object=JSON.parse(JSON.stringify(initial.current));
+            target.pets=[{petId:333,raceId:1,name:"pet"},{petId:444,raceId:1,name:"pet"}];
+            var swapped:Object=JSON.parse(callbacks.onAolaLineupRestore(JSON.stringify(target),"order"));
+            trace("lineup order",swapped.stage,pet.ids.join(","),pet.singleReads,pet.writes);
+            Object(game.content).fighting=true;
+            trace("lineup battle",JSON.parse(callbacks.onAolaLineupRead()).stage);
+            Object(game.content).fighting=false;
             next();
         }
         private function send(text:String):Object { return JSON.parse(callbacks.onAolaWorkshopSend(text)); }
@@ -73,6 +84,8 @@ package probe.external {
     public final class ExternalInterface {
         public static var callbacks:Object={};
         public static var available:Boolean=true;
+        public static var allowed:Boolean=true;
         public static function addCallback(name:String,fn:Function):void {callbacks[name]=fn;}
+        public static function call(name:String):* {return name=="aolaLineupEditingAllowed" && allowed;}
     }
 }

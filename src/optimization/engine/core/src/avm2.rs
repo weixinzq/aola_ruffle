@@ -61,6 +61,7 @@ mod flv;
 mod function;
 pub mod globals;
 mod metadata;
+pub(crate) mod hot_method;
 mod method;
 mod multiname;
 mod namespace;

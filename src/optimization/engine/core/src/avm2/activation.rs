@@ -649,6 +649,13 @@ impl<'a, 'gc> Activation<'a, 'gc> {
 
         self.timeout_check()?;
 
+        if let Some(hot) = &verified_info.hot_method
+            && !self.avm2().show_debug_output()
+            && let Some(result) = hot.execute(self, opcodes)
+        {
+            return result;
+        }
+
         let mut ip = 0;
 
         loop {

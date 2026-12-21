@@ -23,6 +23,8 @@ use swf::error::AbcParseError;
 #[derive(Collect)]
 #[collect(no_drop)]
 pub struct VerifiedMethodInfo<'gc> {
+    #[collect(require_static)]
+    pub(super) hot_method: Option<Box<super::hot_method::HotMethod>>,
     pub parsed_code: Vec<Op<'gc>>,
 
     pub exceptions: Vec<Exception<'gc>>,
@@ -520,6 +522,9 @@ pub fn verify_method<'gc>(
     )?;
 
     Ok(VerifiedMethodInfo {
+        hot_method: (new_exceptions.is_empty() && activation.avm2().optimizer_enabled())
+            .then(|| super::hot_method::HotMethod::recognize(method, &verified_code))
+            .flatten(),
         parsed_code: verified_code,
         exceptions: new_exceptions,
     })
