@@ -46,6 +46,8 @@ class Fixture:
         self.window_scale = 1.5
         self.frame_rate = 60
         self.patch_mismatches = []
+        self.accounts = []
+        self.last_account_id = None
         self.plans = [
             {
                 "name": f"日常阵容-{i:02d}",
@@ -93,6 +95,7 @@ class Fixture:
                              "background.clear", "battle.auto.read", "battle.auto.set"]
             capabilities += ["workshop.validate", "workshop.start", "workshop.status", "workshop.stop",
                              "workshop.readOwnBag", "game.panels", "game.panel.open", "theme.read", "theme.apply",
+                             "accounts.list", "accounts.save", "accounts.delete", "accounts.login",
                              "lineups.read", "lineups.refresh", "lineups.save", "lineups.restore", "lineups.favorite", "lineups.delete"]
             return {"hasMovie": True, "playing": True, "sessionId": self.session, "targetFps": self.frame_rate,
                     "bitmapUpscale": self.bitmap_upscale, "rcasSharpness": self.rcas_sharpness,
@@ -182,6 +185,36 @@ class Fixture:
         if command == "game.panel.open":
             assert args in ({"id": "summoner"}, {k: SUMMONER[k] for k in ("url", "cls")})
             return {"status": "requested"}
+        if command == "accounts.list":
+            return {"accounts": [{k: v for k, v in a.items() if k != "password"} for a in self.accounts],
+                    "lastAccountId": self.last_account_id, "message": ""}
+        if command == "accounts.save":
+            acc_id = args.get("id") or f"acc-{len(self.accounts) + 1}"
+            existing = next((a for a in self.accounts if a["id"] == acc_id), None)
+            if existing:
+                existing["label"] = args.get("label", "")
+                existing["account"] = args["account"]
+                existing["mode"] = args.get("mode", "normal")
+                if args.get("password"):
+                    existing["password"] = args["password"]
+            else:
+                self.accounts.append({
+                    "id": acc_id, "label": args.get("label", ""), "account": args["account"],
+                    "password": args["password"], "mode": args.get("mode", "normal"), "hasPassword": True,
+                })
+            return {"accounts": [{k: v for k, v in a.items() if k != "password"} for a in self.accounts],
+                    "lastAccountId": self.last_account_id, "savedId": acc_id, "message": "账号已保存"}
+        if command == "accounts.delete":
+            self.accounts = [a for a in self.accounts if a["id"] != args["id"]]
+            if self.last_account_id == args["id"]:
+                self.last_account_id = None
+            return {"accounts": [{k: v for k, v in a.items() if k != "password"} for a in self.accounts],
+                    "lastAccountId": self.last_account_id, "message": "已删除账号"}
+        if command == "accounts.login":
+            self.last_account_id = args["id"]
+            item = next(a for a in self.accounts if a["id"] == args["id"])
+            return {"ok": True, "id": args["id"], "lastAccountId": self.last_account_id,
+                    "message": f'正在登录「{item["label"] or item["account"]}」…'}
         if command.startswith("theme."):
             if command == "theme.apply":
                 self.theme = args["themeId"]
@@ -497,6 +530,36 @@ def capture(page, fixture):
     expect(row).to_be_visible()
     page.locator("#capture-clear").click()
     expect(row).to_have_count(0)
+
+
+def login_accounts(page, fixture):
+    tabs = page.locator("nav button").all_text_contents()
+    assert tabs[:3] == ["概览", "登录", "形态"], f"Unexpected nav order: {tabs}"
+    page.locator("[data-tab=login]").click()
+    expect(page.locator("#account-list")).to_contain_text("暂无已保存账号")
+    page.locator("#account-label").fill("主号")
+    page.locator("#account-name").fill("10001")
+    page.locator("#account-password").fill("pw123456")
+    page.locator("#account-save").click()
+    expect(page.locator("#account-status")).to_have_text("账号已保存")
+    expect(page.locator(".account-row")).to_have_count(1)
+    expect(page.locator(".account-row")).to_contain_text("主号")
+    expect(page.locator(".account-row")).to_contain_text("10001")
+    page.locator(".account-row").get_by_role("button", name="一键登录").click()
+    expect(page.locator("#account-status")).to_contain_text("正在登录「主号」")
+    expect(page.locator(".account-tag.last")).to_have_text("上次使用")
+    page.locator(".account-row").get_by_role("button", name="编辑").click()
+    page.locator("#account-label").fill("大号")
+    page.locator("#account-mode").select_option("name")
+    page.locator("#account-save").click()
+    expect(page.locator(".account-row")).to_contain_text("大号")
+    expect(page.locator(".account-row")).to_contain_text("奥拉名")
+    assert fixture.accounts[0]["password"] == "pw123456"
+    page.locator(".account-row").get_by_role("button", name="删除").click()
+    page.locator(".account-row").get_by_role("button", name="确认删除").click()
+    expect(page.locator("#account-list")).to_contain_text("暂无已保存账号")
+    assert page.locator("#login").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def other_commands(page, fixture):
@@ -913,6 +976,7 @@ def main():
         expect(patch_note).to_contain_text("sync-weekly-swfs.ps1")
         fixture.patch_mismatches = []
         expect(patch_note).to_be_hidden()
+        login_accounts(page, fixture)
         capture(page, fixture)
         morph(page, fixture)
         packets(page, fixture)

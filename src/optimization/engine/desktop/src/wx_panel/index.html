@@ -88,6 +88,16 @@ label.workshop-field{display:flex;flex-direction:column;flex:1;min-height:0}
 #workshop-rounds{width:68px}
 #workshop-interval{width:76px}
 .other-actions{display:flex;flex-wrap:wrap;gap:8px}
+.account-list{display:grid;border:1px solid var(--line);border-radius:7px;background:#fff;overflow:hidden}
+.account-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #edf1f7}
+.account-row:last-child{border-bottom:0}
+.account-row:hover{background:#f7f9fd}
+.account-main{min-width:0;display:grid;gap:2px}
+.account-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-weight:600;font-size:14px}
+.account-sub{font-size:12px;color:var(--sub);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.account-tag{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:#eef3fa;color:var(--sub);font-size:11px;font-weight:500}
+.account-tag.last{background:var(--wash);color:var(--blue)}
+.account-empty{padding:20px 12px;text-align:center;color:var(--sub);font-size:13px}
 #navigation .nav-query{display:grid;grid-template-columns:minmax(0,1fr) 86px 86px;gap:8px;margin:12px 0}
 #nav-list{display:grid;margin:8px 0}
 .nav-item{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 0;border-top:1px solid var(--line)}
@@ -190,7 +200,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
 <aside class="rail">
 <h1>功能面板</h1>
 <nav aria-label="功能导航">
-<button data-tab="overview" aria-current="page">概览</button><button data-tab="morph">形态</button><button data-tab="navigation">导航</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button><button data-tab="other">其他</button>
+<button data-tab="overview" aria-current="page">概览</button><button data-tab="login">登录</button><button data-tab="morph">形态</button><button data-tab="navigation">导航</button><button data-tab="messages">发包</button><button data-tab="battle">透视</button><button data-tab="settings">播放</button><button data-tab="lineups">阵容</button><button data-tab="other">其他</button>
 </nav>
 <div class="rail-footer"><button id="hide" class="hide-window" type="button" title="隐藏窗口后，可在游戏中按 F8 打开" disabled>隐藏窗口<kbd aria-hidden="true">F8</kbd></button></div>
 </aside>
@@ -204,6 +214,29 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;pa
     <dl><div><dt>游戏视口</dt><dd id="viewport">—</dd></div><div><dt>核心版本</dt><dd id="build">—</dd></div><div><dt>当前会话</dt><dd id="session">—</dd></div></dl>
   </article>
   <article class="card"><div class="row between"><h2>功能状态</h2><button class="btn small" id="refresh">刷新</button></div><dl id="capabilities"></dl></article>
+</section>
+<section id="login" hidden>
+  <article class="card spaced">
+    <div class="row between"><h2>已保存账号</h2><span id="account-count" class="muted"></span></div>
+    <p id="account-status" class="hint" role="status"></p>
+    <div id="account-list" class="account-list"></div>
+  </article>
+  <article class="card spaced">
+    <h2 id="account-form-title">添加账号</h2>
+    <div class="filters">
+      <label class="field">备注（可选）<input id="account-label" maxlength="64" placeholder="如：主号 / 小号1"></label>
+      <label class="field">登录方式<select id="account-mode">
+        <option value="normal">普通登录（多多号/手机/邮箱）</option>
+        <option value="name">奥拉名登录</option>
+      </select></label>
+      <label class="field">账号<input id="account-name" maxlength="128" placeholder="输入账号"></label>
+      <label class="field">密码<input id="account-password" type="password" maxlength="128" placeholder="输入密码"></label>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="account-save">保存账号</button>
+      <button class="btn" id="account-cancel" hidden>取消编辑</button>
+    </div>
+  </article>
 </section>
 <section id="navigation" hidden>
   <article class="card">
@@ -1879,6 +1912,143 @@ async function readBattle() {
   const details=battle.details ?? null, revision=JSON.stringify(details);
   if(revision!==battleRevision) { battleDetails=details; battleRevision=revision; renderRoster(); }
 }
+let accountState=null, accountEditingId="", accountConfirmDeleteId="", accountWriting=false, accountQuery=0;
+function resetAccountForm() {
+  accountEditingId="";
+  $("account-form-title").textContent="添加账号";
+  $("account-label").value=""; $("account-name").value=""; $("account-password").value="";
+  $("account-password").placeholder="输入密码";
+  $("account-mode").value="normal";
+  $("account-save").textContent="保存账号";
+  $("account-cancel").hidden=true;
+}
+function editAccount(item) {
+  accountEditingId=item.id;
+  $("account-form-title").textContent="编辑账号";
+  $("account-label").value=item.label || "";
+  $("account-name").value=item.account || "";
+  $("account-password").value="";
+  $("account-password").placeholder="留空保持原密码";
+  $("account-mode").value=item.mode==="name" ? "name" : "normal";
+  $("account-save").textContent="保存修改";
+  $("account-cancel").hidden=false;
+  $("account-label").focus();
+}
+function renderAccounts(data) {
+  accountState=data;
+  const items=Array.isArray(data?.accounts) ? data.accounts : [];
+  const lastId=data?.lastAccountId || "";
+  $("account-count").textContent=items.length ? `共 ${items.length} 个` : "暂无账号";
+  if(data?.message) $("account-status").textContent=data.message;
+  const list=$("account-list");
+  if(!items.length) {
+    const empty=document.createElement("div");
+    empty.className="account-empty";
+    empty.textContent="暂无已保存账号，请在下方添加";
+    list.replaceChildren(empty);
+    return;
+  }
+  const canLogin=!accountWriting && cap("accounts.login");
+  const canDelete=!accountWriting && cap("accounts.delete");
+  const loginReason=snapshot?.capabilities?.["accounts.login"]?.reason || "";
+  list.replaceChildren(...items.map(item=>{
+    const row=document.createElement("div"); row.className="account-row";
+    const main=document.createElement("div"); main.className="account-main";
+    const title=document.createElement("div"); title.className="account-title";
+    const nameSpan=document.createElement("span");
+    nameSpan.textContent=item.label || item.account;
+    const modeTag=document.createElement("span");
+    modeTag.className="account-tag";
+    modeTag.textContent=item.mode==="name" ? "奥拉名" : "普通登录";
+    title.append(nameSpan,modeTag);
+    if(item.id===lastId) {
+      const lastTag=document.createElement("span");
+      lastTag.className="account-tag last";
+      lastTag.textContent="上次使用";
+      title.append(lastTag);
+    }
+    const sub=document.createElement("div"); sub.className="account-sub";
+    sub.textContent=item.label ? item.account : "已保存密码";
+    main.append(title,sub);
+
+    const actions=document.createElement("div"); actions.className="row";
+    const loginBtn=document.createElement("button");
+    loginBtn.type="button"; loginBtn.className="btn primary small"; loginBtn.textContent="一键登录";
+    loginBtn.disabled=!canLogin; loginBtn.title=canLogin ? "" : loginReason;
+    loginBtn.onclick=operation(async()=>{
+      accountConfirmDeleteId="";
+      accountWriting=true; renderAccounts(accountState);
+      try {
+        const res=await command("accounts.login",{id:item.id});
+        $("account-status").textContent=res.message || "正在登录…";
+        if(accountState && res.lastAccountId) accountState={...accountState,lastAccountId:res.lastAccountId,message:""};
+      } finally {
+        accountWriting=false;
+        if(accountState) renderAccounts(accountState);
+      }
+    });
+    const editBtn=document.createElement("button");
+    editBtn.type="button"; editBtn.className="btn small"; editBtn.textContent="编辑";
+    editBtn.disabled=accountWriting;
+    editBtn.onclick=()=>{accountConfirmDeleteId="";editAccount(item);};
+    actions.append(loginBtn,editBtn);
+    if(accountConfirmDeleteId===item.id) {
+      const confirmBtn=document.createElement("button");
+      confirmBtn.type="button"; confirmBtn.className="btn danger small"; confirmBtn.textContent="确认删除";
+      confirmBtn.disabled=!canDelete;
+      confirmBtn.onclick=operation(async()=>{
+        accountConfirmDeleteId="";
+        accountWriting=true; renderAccounts(accountState);
+        try {
+          const res=await command("accounts.delete",{id:item.id});
+          if(accountEditingId===item.id) resetAccountForm();
+          renderAccounts(res);
+        } finally {
+          accountWriting=false;
+          if(accountState) renderAccounts(accountState);
+        }
+      });
+      const cancelBtn=document.createElement("button");
+      cancelBtn.type="button"; cancelBtn.className="btn small"; cancelBtn.textContent="取消";
+      cancelBtn.onclick=()=>{accountConfirmDeleteId="";renderAccounts(accountState);};
+      actions.append(confirmBtn,cancelBtn);
+    } else {
+      const delBtn=document.createElement("button");
+      delBtn.type="button"; delBtn.className="btn small"; delBtn.textContent="删除";
+      delBtn.disabled=!canDelete;
+      delBtn.onclick=()=>{accountConfirmDeleteId=item.id;renderAccounts(accountState);};
+      actions.append(delBtn);
+    }
+    row.append(main,actions);
+    return row;
+  }));
+}
+async function readAccounts() {
+  if(!cap("accounts.list") || accountWriting) return;
+  const q=++accountQuery, version=sessionVersion;
+  const data=await command("accounts.list");
+  if(q===accountQuery && version===sessionVersion && activeTab==="login") renderAccounts(data);
+}
+$("account-cancel").onclick=()=>resetAccountForm();
+$("account-save").onclick=operation(async()=>{
+  if(accountWriting) return;
+  const account=$("account-name").value.trim();
+  const password=$("account-password").value;
+  const label=$("account-label").value.trim();
+  const mode=$("account-mode").value;
+  if(!account) throw new Error("请填写账号。");
+  if(!accountEditingId && !password) throw new Error("请填写密码。");
+  accountWriting=true; $("account-save").disabled=true;
+  try {
+    const payload={label,account,password,mode};
+    if(accountEditingId) payload.id=accountEditingId;
+    const res=await command("accounts.save",payload);
+    resetAccountForm();
+    renderAccounts(res);
+  } finally {
+    accountWriting=false; $("account-save").disabled=false;
+  }
+});
 let busy=false;
 async function refresh() {
   if (busy || !visible || document.hidden || !window.wxGeneration) return;
@@ -1887,7 +2057,8 @@ async function refresh() {
     if(!await updateSession()) return;
     workshopButtons();
     void readWorkshopStatus();
-    if(activeTab==="messages") {
+    if(activeTab==="login") await readAccounts();
+    else if(activeTab==="messages") {
       if(activeMessageTab==="capture") await readPackets();
       else if(activeMessageTab==="send") await readOwnBagPending();
       else await Promise.all([readCapture(),readGamePanels()]);

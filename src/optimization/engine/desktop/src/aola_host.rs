@@ -1,5 +1,6 @@
 //! Aola official-page login adapter on the shared native Ruffle renderer.
 //! Query and cookie values stay in memory; diagnostics contain only stage names.
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use crate::custom_event::RuffleEvent;
 use ruffle_core::context::UpdateContext;
 use ruffle_core::external::{ExternalInterfaceProvider, Value};
@@ -23,6 +24,8 @@ use wry::{PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
 
 pub const PAGE_URL: &str = "https://aola.100bt.com/play/play.html?from_h5=true";
 pub const START_URL: &str = "https://aola.100bt.com/play/start~2107300001.swf";
+const DEFAULT_LOGIN_URL: &str = "https://account.100bt.com/game/auth/login.html?action=login&gameName=aola&gameId=3&redirect=https%3A%2F%2Faola.100bt.com%2Fplay%2Fplay.html%3Ffrom_h5%3Dtrue";
+const LOGIN_BG_JPEG: &[u8] = include_bytes!("../assets/aola-login-bg.jpg");
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static STATE: OnceLock<Mutex<PageState>> = OnceLock::new();
 static PROXY: OnceLock<EventLoopProxy<RuffleEvent>> = OnceLock::new();
@@ -82,6 +85,19 @@ fn send(event: RuffleEvent) {
     if let Some(proxy) = PROXY.get() {
         let _ = proxy.send_event(event);
     }
+}
+
+pub fn trigger_auto_login(account: String, password: String, mode: String) -> Result<(), String> {
+    if !enabled() || PROXY.get().is_none() {
+        return Err("NotReady: 登录窗口尚未就绪".into());
+    }
+    record("host", "auto-login-requested");
+    send(RuffleEvent::AolaAutoLogin {
+        account,
+        password,
+        mode,
+    });
+    Ok(())
 }
 
 /// Call names are useful evidence; values and arbitrary script text are never logged.
@@ -651,43 +667,135 @@ impl ExternalInterfaceProvider for AolaInterface {
     }
 }
 
-const SNAPSHOT_SCRIPT: &str = r#"(() => {
+fn snapshot_init_script() -> String {
+    let bg_b64 = BASE64.encode(LOGIN_BG_JPEG);
+    format!(
+        r#"(() => {{
     if (window !== window.top) return;
+    const BG_URL = "data:image/jpeg;base64,{bg_b64}";
+    function applyLoginTheme() {{
+        const isLogin = location.hostname === 'account.100bt.com' && location.pathname === '/game/auth/login.html';
+        const isPlay = location.hostname === 'aola.100bt.com' && location.pathname === '/play/play.html';
+        if (!isLogin && !isPlay) return;
+        const target = document.head || document.documentElement;
+        if (!target || document.getElementById('aola-custom-login-bg')) return;
+        const style = document.createElement('style');
+        style.id = 'aola-custom-login-bg';
+        style.textContent =
+            'html, body {{ width: 100% !important; height: 100% !important; min-height: 100vh !important; margin: 0 !important; ' +
+            'background: #0d1226 url("' + BG_URL + '") center center / cover no-repeat fixed !important; }} ' +
+            '#flashBg {{ display: none !important; }} ' +
+            '#pageRoot, .type_page_container {{ background: transparent !important; }}';
+        target.appendChild(style);
+    }}
     let lastPageInfo = '';
-    function report() {
+    function report() {{
+        applyLoginTheme();
         if (!window.ipc) return;
-        const pageInfo = JSON.stringify({kind:'page-info', origin:location.origin, path:location.pathname,
+        const pageInfo = JSON.stringify({{kind:'page-info', origin:location.origin, path:location.pathname,
             plugins:document.querySelectorAll('object,embed').length,
             passwords:document.querySelectorAll('input[type=password]').length,
-            forms:document.forms.length});
-        if (pageInfo !== lastPageInfo) {
+            forms:document.forms.length}});
+        if (pageInfo !== lastPageInfo) {{
             window.ipc.postMessage(pageInfo);
             lastPageInfo = pageInfo;
-        }
+        }}
         if (location.hostname !== 'aola.100bt.com') return;
-        const cookies = {};
-        document.cookie.split(';').forEach(part => {
+        const cookies = {{}};
+        document.cookie.split(';').forEach(part => {{
             const at = part.indexOf('=');
             if (at >= 0) cookies[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1));
-        });
-        window.ipc.postMessage(JSON.stringify({href:location.href, referrer:document.referrer, userAgent:navigator.userAgent.toLowerCase(), cookies}));
-    }
-    window.addEventListener('DOMContentLoaded', () => {
-        if (location.hostname === 'account.100bt.com' && location.pathname === '/game/auth/login.html') {
-            const style = document.createElement('style');
-            style.textContent = '#flashBg { display: none !important; }';
-            document.head.appendChild(style);
-        }
+        }});
+        window.ipc.postMessage(JSON.stringify({{href:location.href, referrer:document.referrer, userAgent:navigator.userAgent.toLowerCase(), cookies}}));
+    }}
+    applyLoginTheme();
+    window.addEventListener('DOMContentLoaded', () => {{
+        applyLoginTheme();
         report();
-    });
+    }});
     window.addEventListener('pageshow', report);
     setInterval(report, 1000);
-})();"#;
+}})();"#
+    )
+}
+
+fn auto_login_script(account: &str, password: &str, mode: &str) -> String {
+    let account_js = serde_json::to_string(account).unwrap_or_else(|_| "\"\"".into());
+    let password_js = serde_json::to_string(password).unwrap_or_else(|_| "\"\"".into());
+    let mode_js = serde_json::to_string(mode).unwrap_or_else(|_| "\"normal\"".into());
+    format!(
+        r#"(() => {{
+    const account = {account_js};
+    const password = {password_js};
+    const mode = {mode_js};
+    let tries = 0;
+    let tabClicked = false;
+    function visible(el) {{
+        return !!(el && el.offsetParent !== null && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden');
+    }}
+    function setField(el, value) {{
+        el.focus();
+        el.value = value;
+        if (window.$) {{
+            try {{ window.$(el).val(value).trigger('focus').trigger('input').trigger('keyup').trigger('change').trigger('blur'); }} catch (_) {{}}
+        }}
+        for (const ev of ['input', 'keyup', 'change', 'blur']) {{
+            try {{ el.dispatchEvent(new Event(ev, {{ bubbles: true }})); }} catch (_) {{}}
+        }}
+    }}
+    function pickTab(wantName) {{
+        const cls = wantName ? '.tabView__item__bg--loginname' : '.tabView__item__bg--login';
+        const direct = document.querySelector(cls);
+        if (direct) {{ direct.click(); return true; }}
+        const keywords = wantName ? ['奥拉名', '游戏名'] : ['普通登录'];
+        for (const node of document.querySelectorAll('.xExtendbg__head *')) {{
+            const txt = (node.textContent || '').trim();
+            if (keywords.some(k => txt.includes(k))) {{ node.click(); return true; }}
+        }}
+        return false;
+    }}
+    function attempt() {{
+        const wantName = mode === 'name';
+        const accEl = document.getElementById(wantName ? 'loginname_name' : 'login_duoduoid');
+        const pwdEl = document.getElementById(wantName ? 'loginname_password' : 'login_password');
+        const form = document.getElementById(wantName ? 'loginNameForm' : 'loginForm');
+        if (!visible(accEl) || !visible(pwdEl) || !form) {{
+            if (!tabClicked) tabClicked = pickTab(wantName);
+            if (++tries < 25) setTimeout(attempt, 160);
+            return;
+        }}
+        const autoInput = form.querySelector('input[name="isAutoLogin"]');
+        if (autoInput) autoInput.value = 'false';
+        const tokenInput = form.querySelector('input[name="token"]');
+        if (tokenInput) tokenInput.value = '';
+        setField(accEl, account);
+        setField(pwdEl, password);
+        const codeEl = document.getElementById('validCode');
+        if (visible(codeEl)) {{
+            codeEl.focus();
+            return;
+        }}
+        const submit = form.querySelector('input.loginBtn, input[type="submit"], .loginBtn');
+        if (submit) setTimeout(() => submit.click(), 80);
+    }}
+    attempt();
+}})();"#
+    )
+}
+
+struct PendingLogin {
+    account: String,
+    password: String,
+    mode: String,
+}
 
 pub struct LoginBrowser {
     webview: WebView,
     _context: WebContext,
     window: Arc<Window>,
+    last_login_url: Mutex<Option<String>>,
+    page_info: Mutex<(String, String, u64)>,
+    pending_login: Mutex<Option<PendingLogin>>,
 }
 
 impl LoginBrowser {
@@ -696,13 +804,14 @@ impl LoginBrowser {
         let mut context = WebContext::new(Some(DATA_ROOT.get().unwrap().join("webview")));
         let webview = WebViewBuilder::new_with_web_context(&mut context)
             .with_incognito(std::env::var("AOLA_WEBVIEW_INCOGNITO").as_deref() == Ok("1"))
+            .with_background_color((13, 18, 38, 255))
             .with_visible(false)
             .with_focused(false)
             .with_bounds(Rect {
                 position: wry::dpi::PhysicalPosition::new(0, 0).into(),
                 size: wry::dpi::PhysicalSize::new(size.width, size.height).into(),
             })
-            .with_initialization_script(SNAPSHOT_SCRIPT)
+            .with_initialization_script(&snapshot_init_script())
             .with_navigation_handler(|address| {
                 record_page("page-navigation", &address);
                 true
@@ -726,6 +835,9 @@ impl LoginBrowser {
             webview,
             _context: context,
             window,
+            last_login_url: Mutex::new(None),
+            page_info: Mutex::new((String::new(), String::new(), 0)),
+            pending_login: Mutex::new(None),
         })
     }
 
@@ -754,11 +866,22 @@ impl LoginBrowser {
             return false;
         };
         if snapshot["kind"] == "page-info" {
+            let origin = snapshot["origin"].as_str().unwrap_or("");
+            let path = snapshot["path"].as_str().unwrap_or("");
+            let passwords = snapshot["passwords"].as_u64().unwrap_or(0);
+            *self.page_info.lock().unwrap() = (origin.to_owned(), path.to_owned(), passwords);
             let row = json!({"elapsedMs": CLOCK.get_or_init(Instant::now).elapsed().as_millis(), "type":"page-dom",
-                "origin":snapshot["origin"].as_str().unwrap_or(""), "path":snapshot["path"].as_str().unwrap_or(""),
+                "origin":origin, "path":path,
                 "plugins":snapshot["plugins"].as_u64().unwrap_or(0),
-                "passwords":snapshot["passwords"].as_u64().unwrap_or(0), "forms":snapshot["forms"].as_u64().unwrap_or(0)});
+                "passwords":passwords, "forms":snapshot["forms"].as_u64().unwrap_or(0)});
             write_event(row);
+            if origin == "https://account.100bt.com" && path == "/game/auth/login.html" && passwords > 0 {
+                if let Some(pending) = self.pending_login.lock().unwrap().take() {
+                    let script = auto_login_script(&pending.account, &pending.password, &pending.mode);
+                    let _ = self.webview.evaluate_script(&script);
+                    record("host", "auto-login-submitted");
+                }
+            }
             return false;
         }
         let href = snapshot["href"].as_str().unwrap_or("");
@@ -852,7 +975,9 @@ impl LoginBrowser {
                 }
                 record("host", "official-html-login-selected");
             }
+            *self.last_login_url.lock().unwrap() = Some(url.as_str().to_owned());
         }
+        *self.page_info.lock().unwrap() = (String::new(), String::new(), 0);
         record_page("login-request", url.as_str());
         if self.webview.load_url(url.as_str()).is_err() {
             record("host-error", "login-load-url");
@@ -863,6 +988,45 @@ impl LoginBrowser {
         }
         record("host", "embedded-login-visible");
         record("host", "login-navigation");
+    }
+
+    pub fn auto_login(&self, account: String, password: String, mode: String) {
+        let on_login_page = {
+            let state = STATE.get().unwrap().lock().unwrap();
+            let info = self.page_info.lock().unwrap();
+            !state.launched
+                && info.0 == "https://account.100bt.com"
+                && info.1 == "/game/auth/login.html"
+                && info.2 > 0
+        };
+        if on_login_page {
+            *self.pending_login.lock().unwrap() = None;
+            let _ = self.webview.set_visible(true);
+            let script = auto_login_script(&account, &password, &mode);
+            let _ = self.webview.evaluate_script(&script);
+            self.window.focus_window();
+            let _ = self.webview.focus();
+            record("host", "auto-login-submitted");
+            return;
+        }
+        *self.pending_login.lock().unwrap() = Some(PendingLogin {
+            account,
+            password,
+            mode,
+        });
+        {
+            let mut state = STATE.get().unwrap().lock().unwrap();
+            state.launched = false;
+            state.cookies.remove("game_auth_sid");
+        }
+        self.write_cookie("game_auth_sid", "", "-1000");
+        let target = self
+            .last_login_url
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| DEFAULT_LOGIN_URL.to_owned());
+        self.navigate(&target);
     }
 
     pub fn write_cookie(&self, key: &str, value: &str, expires: &str) {

@@ -869,6 +869,11 @@ impl ApplicationHandler<RuffleEvent> for App {
                 if let Some(browser)=&self.aola_browser {browser.write_cookie(&key,&value,&expires);}
                 return;
             }
+            RuffleEvent::AolaAutoLogin { account, password, mode } => {
+                if let Some(main) = &mut self.main_window { main.gui.close_movie(&mut main.player); }
+                if let Some(browser) = &self.aola_browser { browser.auto_login(account, password, mode); }
+                return;
+            }
             event=>event,
         };
         match (&mut self.main_window, event) {

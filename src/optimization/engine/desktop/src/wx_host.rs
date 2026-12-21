@@ -412,6 +412,7 @@ pub struct ToolsHost {
     rcas_preset_path: PathBuf,
     services: ToolsService,
     lineups: crate::wx_features::lineups::Lineups,
+    accounts: crate::wx_features::accounts::Accounts,
     features: Features,
     game_ui: GameUi,
     workshop: WorkshopRunner,
@@ -573,6 +574,7 @@ impl ToolsHost {
             rcas_preset_path: root.join(RCAS_SHARPNESS_FILE),
             frame_rate_path: root.join(FRAME_RATE_FILE), changed_frame_rate: None,
             lineups: crate::wx_features::lineups::Lineups::new(features_root.clone()),
+            accounts: crate::wx_features::accounts::Accounts::new(features_root.clone()),
             game_ui: GameUi::new(features_root.clone()),
             features: Features::new(features_root), workshop: WorkshopRunner::default() })
     }
@@ -792,9 +794,13 @@ impl ToolsHost {
         let workshop_ready = playing.is_some() && Self::workshop_ready(player);
         capabilities["workshop.start"] = json!({"available":workshop_ready,
             "reason":if workshop_ready {""} else {"游戏 Socket 尚未就绪"}});
-        for name in ["workshop.stop", "workshop.status", "window.scale.set"] {
+        for name in ["workshop.stop", "workshop.status", "window.scale.set", "accounts.list", "accounts.save", "accounts.delete"] {
             capabilities[name] = json!({"available":true,"reason":""});
         }
+        capabilities["accounts.login"] = json!({
+            "available": crate::aola_host::enabled(),
+            "reason": if crate::aola_host::enabled() {""} else {"仅奥拉星宿主机模式可用"}
+        });
         if crate::aola_host::enabled() {
             for name in ["render.upscale.set", "render.rcas.set"] {
                 capabilities[name] = json!({"available":true,"reason":""});
@@ -941,6 +947,8 @@ impl ToolsHost {
             }),
             name @ ("navigation.list" | "navigation.open" | "navigation.favorite" | "game.panels" | "game.panel.open" | "theme.read" | "theme.apply") =>
                 self.game_ui.command(player,name,req.payload).unwrap_or_else(|| Err("UnsupportedCapability".into())),
+            name @ ("accounts.list" | "accounts.save" | "accounts.delete" | "accounts.login") =>
+                self.accounts.command(name, req.payload).unwrap_or_else(|| Err("UnsupportedCapability".into())),
             name @ ("lineups.read" | "lineups.refresh" | "lineups.save" | "lineups.restore" | "lineups.favorite" | "lineups.delete") =>
                 self.lineups.command(name,req.payload,player,crate::wx_services::in_battle()).unwrap_or_else(|| Err("UnsupportedCapability".into())),
             name => self.services.command(name, req.payload)

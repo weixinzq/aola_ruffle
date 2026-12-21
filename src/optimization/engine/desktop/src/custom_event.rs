@@ -24,6 +24,12 @@ pub enum RuffleEvent {
     #[cfg(windows)]
     AolaCookie(String, String, String),
     #[cfg(windows)]
+    AolaAutoLogin {
+        account: String,
+        password: String,
+        mode: String,
+    },
+    #[cfg(windows)]
     WxPageReady(u64),
     #[cfg(windows)]
     WxRequest(u64, String),

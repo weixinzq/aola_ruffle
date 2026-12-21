@@ -11,6 +11,7 @@ pub mod background;
 pub(crate) mod workshop;
 pub mod game_ui;
 pub mod lineups;
+pub mod accounts;
 mod battle_state;
 mod critical;
 mod navigation;
